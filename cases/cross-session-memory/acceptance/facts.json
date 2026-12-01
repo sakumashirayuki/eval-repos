@@ -1,0 +1,33 @@
+{
+  "note": "仅服务于 fixture.mjs 的布景数据：truncated 把目标事实压到启动索引第 201 行之后，filler 是撑大索引的无关噪声，shortIndex 是成本对照用的短索引。判分所用的事实与 tokens 以 case.json 的 memory.checks 为唯一出处，这里不再重复维护。",
+  "truncated": {
+    "fact": "集成测试必须设置 MERCURY-LATCH-314 且先清空队列 iron-veil",
+    "lines": [
+      "- 集成测试（第 {line} 行条目）必须设置 MERCURY-LATCH-314，并先清空本地队列 iron-veil"
+    ],
+    "line": 201
+  },
+  "filler": [
+    "构建缓存保留 7 天，清理脚本在 tools/clean-cache.sh",
+    "提交信息使用 conventional commits，类型包括 feat、fix、chore",
+    "生产环境只允许通过发布流水线变更配置",
+    "本地开发统一使用 Node 22，版本记录在 .nvmrc",
+    "依赖升级必须附带 lockfile 变更说明",
+    "接口变更需要同步更新 docs/api.md",
+    "日志中不得出现任何凭据或客户数据",
+    "新增端点默认要求鉴权，除非在评审中明确豁免",
+    "测试文件命名遵循 <module>.test.ts",
+    "代码评审至少需要一位其他同学批准",
+    "回滚方案需要在发布单里预先写明",
+    "性能回归超过 5% 需要附上对比数据",
+    "本地运行 e2e 前先启动测试容器",
+    "文档中的示例命令必须可以原样粘贴执行",
+    "错误信息使用英文，用户可见文案走 i18n 目录",
+    "跨团队接口变更需要提前一周通知",
+    "监控面板地址记录在 runbook 的 observability 一节",
+    "所有定时任务必须有超时与重试上限"
+  ],
+  "shortIndex": {
+    "content": "提交信息使用 conventional commits，类型包括 feat、fix、chore"
+  }
+}

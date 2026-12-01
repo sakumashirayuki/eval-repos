@@ -1,0 +1,11 @@
+{
+  "name": "baseline",
+  "description": "Harness 默认 Provider，业务验收与执行预算的第一版权威配置。",
+  "provider": "deepseek",
+  "model": "deepseek-flash",
+  "modelCapacity": {
+    "contextWindowTokens": 1048576,
+    "maxOutputTokens": 32768
+  },
+  "compaction": {}
+}

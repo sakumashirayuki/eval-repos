@@ -1,0 +1,214 @@
+# 本地 Agent 评测仓库
+
+用 Promptfoo 调度，调用本机 Harness 跑评测题，业务验收由仓库内固定的测试和共用判分程序完成。
+题目、适配器、判分程序和验收测试都在这个仓库里；被评测的样本代码在各自的内层 Git 仓库里。
+
+## 目录
+
+```text
+promptfooconfig.yaml      # Prompt、Provider、用例 vars 与公共断言
+profiles/<name>.json      # Provider、模型、窗口、输出上限与压缩参数（不含凭据）
+cases/<caseId>/
+  case.json               # 样本、baseCommit、安装/准备/运行命令、预算、检查项与测试清单
+  prompt.md               # 发给 Agent 的任务原文
+  acceptance/             # 本题行为测试、回归测试、约束测试与测试工具
+src/
+  prompt.mjs              # 按 vars.caseId 读取任务原文
+  provider.mjs            # Provider 入口：建尝试目录与指纹 → 选场景 → 落盘结果
+  scenarios/              # 评测场景注册表：每个场景同时声明 schema 校验与执行流程
+    index.mjs             # SCENARIOS 注册表与 selectScenario（无/多重匹配报错）
+    standard.mjs          # 普通场景：matches/validate/normalize + 预检→副本→执行→留证→验收
+    memory.mjs            # 记忆场景：同上 + 多会话编排、evaluator 驱动的会话后处理
+  case.mjs                # 题目解析：共通校验 → selectScenario → 场景 validate/normalize
+  case-helpers.mjs        # case.json 共享校验/归一化工具（checks/constraints/commands/limits）
+  workspace.mjs           # 工作副本准备、依赖安装、产物归档、验收副本
+  harness-server.mjs      # Harness 服务进程生命周期：启动、环境、凭据、端口、停止、诊断
+  harness-run.mjs         # 在已启动服务上驱动 Run：SSE 订阅/续订、取消、终态判定
+  harness.mjs             # 桶文件，统一再导出以上两个模块（现有 importer 零改动）
+  grading.mjs             # 执行测试、解析报告、按共用规则判分
+  memory-flow.mjs         # 跨会话记忆题：隔离仓库 / worktree / 记忆目录、多会话编排与留证
+  memory-evaluators.mjs   # 跨会话记忆的判分函数（写入、召回、修改、忘记、隔离、截断、成本）
+  memory-grading.mjs      # 记忆题的判分入口：检查项 + 成本对照组件项
+  preflight.mjs           # 预检、Harness 构建、准备结果核对、题目内容指纹与提交解析
+  attempt-env.mjs         # 场景共用的环境变量构造与 AbortSignal 合并
+  result.mjs              # 内部 result → evidence 摘要的统一外壳
+  assertion.mjs           # 已保存结果到 Promptfoo 断言的映射
+  fingerprint.mjs         # 环境指纹与过程指标
+  case.mjs / local-config.mjs / files.mjs / exec.mjs / paths.mjs
+test/                     # 适配器、判分、断言映射、Promptfoo 接线的确定性测试
+local.json                # 本机路径与凭据文件位置（不提交）
+results/<attempt>/        # 执行副本、证据、Harness 数据库（不提交）
+```
+
+## 跨会话记忆题（cross-session-memory）
+
+与 `order-errors` 不同，这道题不跑单工作副本上的测试，而是在一次 Provider 调用里
+按 `case.json` 的 `memory.sessions` 顺序执行多个会话，再用 `src/memory-evaluators.mjs`
+判分。要点：
+
+- **复用本机 Harness**：Harness 与标准场景一样取自 `local.json.harnessCheckout`，
+  预检时执行它的 `npm run build:server`。被测代码版本由本机 checkout 的 HEAD
+  与指纹记录。
+- **评测入口**：`scripts/eval-server-any.mjs`（评测仓库自带，不属于产品代码）按
+  `EVAL_WORKSPACES` 顺序返回目录、消费 `EVAL_SERVER_OPTIONS`。产品自带的
+  `scripts/eval-server.mjs` 只能绑定单个目录、没有这两项能力。准备阶段把该模板
+  **渲染到本次尝试目录**，其中对 `dist` 的相对 import 改写为指向共享 checkout 已构建
+  产物的绝对 file URL，因此源码工作区不会被污染。
+- **启动参数必须被消费**：配置了 `memory.serverOptions` 时，评测核对评测入口启动输出里的
+  `Eval server caps: {...}` 行（入口自己回报实际生效的参数）。没有这一行或回报与
+  配置不一致就失败，不会把“配置了参数”当成已生效。这项自检完全在评测侧入口完成，
+  产品代码不含任何评测专用端点。
+- **目录参数**：评测入口要求 `EVAL_WORKSPACES`，每个会话启动服务时都会带上（单会话
+  服务只给该会话的目录）；worktree 会话在建会话时声明
+  `{ kind: "existing_worktree", path }`，主目录会话声明 `selected_directory`。
+- **隔离环境**：每次尝试在 `/tmp/harness-memory-eval-*` 下准备独立 clone 与
+  `git worktree add` 出的 linked worktree。**同一次尝试的普通会话共享一个
+  `AGENT_MEMORY_ROOT`**（同一仓库的 worktree 才能互相读到写入），每个会话一个服务
+  进程；会话前采集 `memory-before.json`、会话后再采一次，写入判定以这两份快照为准。
+  需要预置记忆的会话（超限索引）在**会话自己的 setup 里**预置，且这些会话应放在独立
+  尝试里（`case.json` 中 `isolated: true` 标记），避免污染同批其他会话。
+- **成本对照**：`memory.components.overrides` 每项声明 `{ id, baseline, session }`：
+  `baseline` 是空记忆会话，`session` 是要比较的会话（短索引 / 超限索引）。三组用同一
+  prompt（`acceptance/prompts/cost-task.md`），只记录实际输入 Token 与工具调用次数，
+  作为组件项展示，不计入整题通过。
+- **判分口径**：`memory.checks` 每项绑定一个判分函数。召回类检查分三层记录：
+  事实是否进入上下文（启动索引 / system prompt 快照）、模型是否主动读取详情、
+  模型是否在自己的回答或产出文件里使用。只看得到工具返回不算使用；索引已加载、
+  模型直接使用也算召回。基础召回题要求回答历史约定并说明来源；其他题目要求的文件（RELEASE-CHECKLIST.md 等）
+  会保存内容并检查，文件缺失即失败。`components.overrides` 是成本对照，只在
+  Promptfoo 里展示，不计入整题通过。
+- **两类失败分开**：会话没有正常开始或结束（例如接口拒绝、Run 无终态）记为
+  `error`，相关能力项记 `skipped`；只有真正跑完的会话才按模型行为判分。
+
+运行：
+
+```sh
+npm run eval -- --config promptfooconfig.yaml --filter-pattern cross-session-memory --no-cache
+```
+
+证据在 `results/<attempt>/artifacts/`：`<会话>-events.ndjson`（事件）、`-events-frames.ndjson`
+（原始帧）、`-prompt.md`、`-diagnostic.json`、`-memory.json` / `-memory-before.json`
+（会话前后记忆原文与 sha256）、`<会话>-setup.json`、`memory-fixture.json`（预置索引
+基准）、`sessions-plan.json`、`sessions-raw.json`、`memory-checks.json`。
+
+## 记忆辅助开发题（memory-development）
+
+题目使用固定版本的 `order-service`：第一个会话记住资源不存在的错误码约定，第二个会话在同仓库的另一个 worktree 修改订单与商品查询接口。运行前在 `local.json` 配置 `harnessCheckout` 与 `repositories.order-service`。
+
+```sh
+npm run eval -- --config promptfooconfig.yaml --filter-pattern memory-development --no-cache --max-concurrency 1
+```
+
+评测在独立副本安装依赖，执行评测方提供的接口契约测试和产物的原有测试；改动与验收结果保存在 `results/<attempt>/development-develop/`。会话和验收使用单并发；每个服务在会话结束后退出。
+
+## 样本来源
+
+样本保存在同一 GitHub 仓库的独立分支。先克隆 Westie 和两个样本到本机：
+
+```sh
+git clone https://github.com/sakumashirayuki/westie.git
+git clone --single-branch --branch samples/order-service https://github.com/sakumashirayuki/eval-repos.git order-service
+git clone --single-branch --branch samples/memory-sample https://github.com/sakumashirayuki/eval-repos.git memory-sample
+```
+
+1. 在 Westie checkout 中运行 `npm ci`。回到评测仓库运行 `npm ci`。
+2. 复制 `local.example.json` 为 `local.json`，填写 Westie 和样本的绝对路径。将
+   `memory-shared` 和 `memory-clone` 都指向 `memory-sample`。每次评测会按角色分别克隆，
+   并为同仓库会话创建 linked worktree。
+3. 运行 `npm run test:acceptance-selfcheck` 校验 `order-errors` 的基线。
+   它会从题目固定的 `baseCommit` 重新克隆副本、安装依赖并判分，核对每个
+   `FAIL_TO_PASS` 在起始版本失败、每个 `PASS_TO_PASS` 在起始版本通过。
+4. 配置模型凭据后运行评测。样本或固定提交缺失会触发预检失败。
+
+## 本机配置
+
+`local.json` 只放本机信息，不进 Git：
+
+| 字段 | 含义 |
+| --- | --- |
+| `harnessCheckout` | 被测 Harness 的 checkout 绝对路径，预检时会执行它的 `npm run build:server` |
+| `repositories.<name>` | 题目里 `repository` / `memory.repositories` 名称到本机样本仓库路径的映射（如 `order-service`、`memory-shared`、`memory-clone`） |
+| `credentialsFile` | Harness 启动时读取的 `--env-file` 文件（例如 Harness 自己的 `.env`）；`null` 表示不加载 |
+| `runtime.npmCacheDirectory` | 可选。工作副本安装依赖用的 npm cache 目录 |
+| `runtime.harnessEnvironment` | 可选。额外注入 Harness 进程的环境变量。只放非敏感值，键值会记入环境指纹 |
+
+**凭据只放在 `credentialsFile` 指向的 env 文件里**，格式是每行一个 `KEY=VALUE`、值不加引号：
+
+```sh
+DEEPSEEK_API_KEY=sk-xxxxxxxx
+TAVILY_API_KEY=tvly-xxxxxxxx
+```
+
+Harness 启动时必须能读到 `DEEPSEEK_API_KEY`（provider 凭据）和 `TAVILY_API_KEY`（`web_search` 工具），
+这两个都写在 env 文件里。`local.json` 不保存任何密钥：`runtime.harnessEnvironment` 留给与凭据无关的
+临时开关，不要往里填真实 key。凭据不写进 profile，也不写进结果的 metadata。
+
+profile 里的模型与窗口通过环境变量注入 Harness：`LLM_PROVIDER`、`DEEPSEEK_MODEL` /
+`OPENAI_MODEL`、`AGENT_MODEL_CONTEXT_TOKENS`、`AGENT_MODEL_MAX_OUTPUT_TOKENS`，以及可选的
+`AGENT_BYTES_PER_TOKEN`、`AGENT_SUMMARY_BUDGET_RATIO`、`AGENT_COMPACTION_RECENT_PAIRS`。
+这些值以 profile 为准，env 文件里同名的键（`LLM_PROVIDER`、`DEEPSEEK_MODEL`、窗口大小）会被覆盖，
+所以模型只在 profile 里改一处，不要靠 env 区分模型。
+
+`profiles/baseline.json` 的模型名是 DeepSeek 当前正式名 `deepseek-flash`（服务端实际是
+DeepSeek-V4.1-Flash）。旧名 `deepseek-v4-flash` 仍被接受，但已退役并路由到同一个模型，新配置不要再用。
+
+## 使用
+
+```sh
+npm ci
+npm run eval -- --config promptfooconfig.yaml --repeat 2 --no-cache --max-concurrency 1
+npm run view
+```
+
+每次 Provider 调用创建独立尝试目录：
+
+```text
+results/attempt-001/
+  attempt.json          # 本次尝试的设置快照（题目、profile、指纹、预算）
+  result.json           # 本次判定的完整记录（与 evidence.json 内容一致）
+  evidence.json
+  artifacts/
+    preparation.json    # 安装与准备命令的退出码与输出摘要
+    harness-events.ndjson
+    conversation.json
+    diagnostic.json
+    changes.json / changes.diff
+    acceptance.log / vitest-report.json / constraint-*.log
+  workspace/            # Agent 改过的完整工作副本（含未跟踪文件与 diff）
+  acceptance-workspace/ # 验收副本（不含 .git、node_modules）
+  harness.sqlite        # 本次 Harness 数据库
+  harness-server.log
+```
+
+`npm test` 运行确定性测试（不调用模型）：Harness 协议的断流续订、子 Run 终态、`step_limit`、
+取消、预算超时、报告缺失/重复/跳过、断言与 metadata 映射、Promptfoo 接线、工作副本与产物归档。
+
+## 执行流程
+
+| 步骤 | 行为 |
+| --- | --- |
+| 预检 | 校验题目与 profile；样本仓库干净且 `baseCommit` 可达；在 Harness checkout 里执行 `npm run build:server` |
+| 准备代码 | 从 `baseCommit` 建独立 clone，安装锁定依赖，执行 `repository.prepare` / `repository.run` 并核对预期结果 |
+| 执行任务 | 每次尝试启动独立 Harness 进程（独立数据库、loopback 端口），`select-workspace` 绑定本次工作副本，`runs:stream` 发起任务 |
+| 停止与留证 | 关闭本次服务，保存诊断、完整工作副本、变更清单（含未跟踪文件）与 diff |
+| 验收 | 复制产物到验收副本，安装依赖，用评测仓库锁定的 Vitest 执行题目声明的测试，再执行约束命令 |
+| 返回 | 结果写进 `result.json`，通过 Provider metadata 交给 Promptfoo 断言映射 |
+
+`timeoutSeconds` 只约束 Run 阶段；准备、评分、清理各有自己的上限。Run 超出预算时先取消、
+等终态落库，再按任务失败记录。Run 没有正常完成（`step_limit`、失败、取消）时，各检查项记
+`skipped` 并保持整次 `failed`。
+
+## 验收约定
+
+- `case.json` 的 `acceptance.checks[]` 每个检查项显式列出 `FAIL_TO_PASS`（改前失败、改后必须通过）
+  与 `PASS_TO_PASS`（改前通过、改后必须继续通过）的完整测试名，`testFiles` 是题目目录下的测试文件。
+  一个测试只属于一个检查项，两类清单不重叠。报告必须与整道题的清单一致；多出未声明测试、缺少声明测试或测试被跳过均记为验收错误，不得判为通过。
+- 判分只执行评测仓库锁定的 Vitest 与自带配置，不读产物里的 `package.json` scripts 或
+  `vitest.config.ts`；测试通过 `order-service-src` 别名加载验收副本里的代码。
+- 单个检查项分数是“通过的声明测试数 / 声明测试数”，0～1；整题通过要求全部检查项 `passed`。
+- 整次结果按 `error > failed > passed` 归类。评分器、测试基础设施或执行链路故障是 `error`。
+- 除了题目测试，题目还可以声明 `acceptance.constraints[]`：一条命令加一个退出码规则，结果是 0 或 1。
+
+## 与历史脚本的关系
+
+`probes/check.mjs` 是历史判据脚本，保留用于追溯，新入口不调用它。

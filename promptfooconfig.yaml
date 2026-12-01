@@ -1,0 +1,39 @@
+# Promptfoo 在解析 vars 之前就加载 prompt 文件，因此用一个函数按 vars.caseId 读取题目原文。
+prompts:
+  - file://src/prompt.mjs
+
+providers:
+  - id: file://src/provider.mjs
+    label: harness
+
+tests:
+  - description: order-errors
+    vars:
+      caseId: order-errors
+      profile: baseline
+  # 跨会话项目记忆：一次 Provider 调用内按题目脚本跑 10 个会话，整题预算 2 小时。
+  - description: cross-session-memory
+    vars:
+      caseId: cross-session-memory
+      profile: memory
+    options:
+      timeout: 7500000
+  - description: memory-development
+    vars:
+      caseId: memory-development
+      profile: memory
+    options:
+      timeout: 3900000
+
+defaultTest:
+  options:
+    # 结果由本地判分完成，不允许 Promptfoo 重试整题。
+    maxRetries: 0
+  assert:
+    - type: javascript
+      value: file://src/assertion.mjs
+
+# 每题一次 Provider 调用。重复执行用 --repeat，重复次数由 Promptfoo 负责。
+evaluateOptions:
+  maxConcurrency: 1
+  cache: false

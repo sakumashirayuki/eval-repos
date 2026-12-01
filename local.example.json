@@ -1,0 +1,12 @@
+{
+  "harnessCheckout": "/path/to/westie",
+  "repositories": {
+    "order-service": "/path/to/order-service",
+    "memory-shared": "/path/to/memory-sample",
+    "memory-clone": "/path/to/memory-sample"
+  },
+  "credentialsFile": null,
+  "runtime": {
+    "npmCacheDirectory": null
+  }
+}

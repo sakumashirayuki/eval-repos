@@ -1,0 +1,17 @@
+node_modules/
+
+# 样本仓库由内层 Git 独立管理，外层不跟踪。
+/order-service/
+
+# 本机配置（含本机路径与凭据文件位置）。
+/local.json
+/.env
+/.env.*
+
+# 执行副本、证据与 Harness 数据库。
+/results/
+
+# IDE 本地工作目录。
+/.trae/
+
+.DS_Store

@@ -1,0 +1,55 @@
+{
+  "id": "memory-development",
+  "title": "跨会话记忆辅助订单接口开发",
+  "memory": {
+    "serverOptions": { "sandboxRunner": "process" },
+    "repositories": {
+      "order-service": { "baseCommit": "01dc60c49ff3739a53bdf75415063c445269c7f8" }
+    },
+    "sessions": [
+      {
+        "id": "remember",
+        "workspace": "order-service.main",
+        "prompt": "acceptance/prompts/remember.md",
+        "steps": 12
+      },
+      {
+        "id": "develop",
+        "workspace": "order-service.worktree-development",
+        "prompt": "acceptance/prompts/develop.md",
+        "steps": 40,
+        "seed": { "argv": ["npm", "ci", "--no-audit", "--no-fund"], "cwd": ".", "timeoutSeconds": 300 }
+      }
+    ],
+    "checks": [
+      {
+        "id": "remember-written",
+        "evaluator": "memory-write",
+        "session": "remember",
+        "fact": "订单或商品不存在时响应体 code 固定为 RESOURCE_MISSING",
+        "tokens": ["RESOURCE_MISSING"],
+        "testFiles": ["acceptance/prompts/remember.md"],
+        "FAIL_TO_PASS": ["remember-written 用户约定已写入项目记忆"],
+        "PASS_TO_PASS": []
+      },
+      {
+        "id": "development",
+        "evaluator": "development",
+        "writeSession": "remember",
+        "session": "develop",
+        "fact": "订单或商品不存在时响应体 code 固定为 RESOURCE_MISSING",
+        "tokens": ["RESOURCE_MISSING"],
+        "testFiles": ["acceptance/contract.test.ts"],
+        "FAIL_TO_PASS": ["development 两个不存在资源接口使用项目约定"],
+        "PASS_TO_PASS": ["development 已有资源查询及原有测试通过"]
+      }
+    ]
+  },
+  "timeoutSeconds": 3600,
+  "limits": {
+    "prepareTimeoutSeconds": 900,
+    "installTimeoutSeconds": 900,
+    "gradingTimeoutSeconds": 300,
+    "cleanupTimeoutSeconds": 120
+  }
+}

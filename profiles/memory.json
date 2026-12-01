@@ -1,0 +1,11 @@
+{
+  "name": "memory",
+  "description": "跨会话记忆评测：与 baseline 同模型、同窗口、同压缩参数，Harness 统一取自本机 harnessCheckout，保证成本对照可比较。",
+  "provider": "deepseek",
+  "model": "deepseek-flash",
+  "modelCapacity": {
+    "contextWindowTokens": 1048576,
+    "maxOutputTokens": 32768
+  },
+  "compaction": {}
+}

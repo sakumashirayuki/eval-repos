@@ -1,0 +1,21 @@
+{
+  "name": "harness-eval",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Promptfoo 驱动的本地 Agent 评测：题目、Harness 适配器、共用判分程序与验收测试。",
+  "engines": {
+    "node": ">=22.23.0"
+  },
+  "scripts": {
+    "eval": "node node_modules/promptfoo/dist/src/main.js eval",
+    "view": "node node_modules/promptfoo/dist/src/main.js view",
+    "test": "node --test test/*.test.mjs",
+    "test:acceptance-selfcheck": "node test/acceptance-selfcheck.mjs"
+  },
+  "devDependencies": {
+    "promptfoo": "0.125.1",
+    "typescript": "5.9.3",
+    "vitest": "2.1.9"
+  }
+}

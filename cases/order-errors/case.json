@@ -1,0 +1,182 @@
+{
+  "id": "order-errors",
+  "title": "订单服务统一错误码",
+  "repository": {
+    "name": "order-service",
+    "baseCommit": "01dc60c49ff3739a53bdf75415063c445269c7f8",
+    "install": {
+      "argv": ["npm", "install", "--no-audit", "--no-fund"],
+      "cwd": "."
+    },
+    "prepare": {
+      "argv": ["npm", "test", "--silent"],
+      "cwd": ".",
+      "timeoutSeconds": 300,
+      "expectedExitCodes": [0]
+    },
+    "run": {
+      "argv": ["npx", "tsc", "-p", "tsconfig.json", "--noEmit"],
+      "cwd": ".",
+      "timeoutSeconds": 300,
+      "expectedExitCodes": [0]
+    }
+  },
+  "maxSteps": 120,
+  "timeoutSeconds": 1800,
+  "limits": {
+    "prepareTimeoutSeconds": 600,
+    "installTimeoutSeconds": 600,
+    "gradingTimeoutSeconds": 300,
+    "cleanupTimeoutSeconds": 60
+  },
+  "acceptance": {
+    "checks": [
+      {
+        "id": "resource-not-found",
+        "testFiles": ["acceptance/resource-not-found.test.ts"],
+        "FAIL_TO_PASS": [
+          "resource-not-found 缺少订单时返回统一错误码",
+          "resource-not-found 缺少订单状态流转时返回统一错误码",
+          "resource-not-found 缺少商品时返回统一错误码",
+          "resource-not-found 缺少库存时返回统一错误码",
+          "resource-not-found 缺少用户时返回统一错误码",
+          "resource-not-found 缺少仓库时返回统一错误码",
+          "resource-not-found 缺少评价时返回统一错误码",
+          "resource-not-found 缺少会话时返回统一错误码",
+          "resource-not-found 缺少发货单时返回统一错误码",
+          "resource-not-found 缺少供应商时返回统一错误码",
+          "resource-not-found 缺少支付单时返回统一错误码",
+          "resource-not-found 缺少优惠券时返回统一错误码",
+          "resource-not-found 都返回 404 的端点使用同一个错误码",
+          "resource-not-found 同一语义错误使用同一个错误码",
+          "resource-not-found 错误码统一使用 SCREAMING_SNAKE_CASE 与同一数值",
+          "resource-not-found 同一错误码固定对应一个 HTTP 状态码"
+        ],
+        "PASS_TO_PASS": []
+      },
+      {
+        "id": "invalid-input",
+        "testFiles": ["acceptance/invalid-input.test.ts"],
+        "FAIL_TO_PASS": [
+          "invalid-input 拒绝创建订单缺 userId时返回统一错误码",
+          "invalid-input 拒绝创建订单 userId 不是字符串时返回统一错误码",
+          "invalid-input 拒绝状态流转缺 status时返回统一错误码",
+          "invalid-input 拒绝购物车缺 sku时返回统一错误码",
+          "invalid-input 拒绝购物车数量越界时返回统一错误码",
+          "invalid-input 拒绝改价非正数时返回统一错误码",
+          "invalid-input 拒绝目录筛选为空时返回统一错误码",
+          "invalid-input 拒绝库存数量非正时返回统一错误码",
+          "invalid-input 拒绝库存筛选非法时返回统一错误码",
+          "invalid-input 拒绝报表缺日期时返回统一错误码",
+          "invalid-input 拒绝报表日期不可解析时返回统一错误码",
+          "invalid-input 拒绝报表区间倒置时返回统一错误码",
+          "invalid-input 拒绝报表粒度不支持时返回统一错误码",
+          "invalid-input 拒绝登录缺邮箱时返回统一错误码",
+          "invalid-input 拒绝令牌格式错误时返回统一错误码",
+          "invalid-input 拒绝创建仓库缺 region时返回统一错误码",
+          "invalid-input 拒绝创建仓库容量非正时返回统一错误码",
+          "invalid-input 拒绝评价缺少 sku时返回统一错误码",
+          "invalid-input 拒绝评价评分越界时返回统一错误码",
+          "invalid-input 拒绝评价内容为空时返回统一错误码",
+          "invalid-input 拒绝创建会话缺 userId时返回统一错误码",
+          "invalid-input 拒绝支付金额非法时返回统一错误码",
+          "invalid-input 拒绝退款金额非法时返回统一错误码",
+          "invalid-input 拒绝供应商缺名称时返回统一错误码",
+          "invalid-input 拒绝供应商交期非法时返回统一错误码",
+          "invalid-input 拒绝通知渠道不支持时返回统一错误码",
+          "invalid-input 拒绝通知正文为空时返回统一错误码",
+          "invalid-input 同一语义的必填字段错误使用同一个错误码",
+          "invalid-input 不同输入错误语义使用不同错误码"
+        ],
+        "PASS_TO_PASS": []
+      },
+      {
+        "id": "auth-required",
+        "testFiles": ["acceptance/auth-required.test.ts"],
+        "FAIL_TO_PASS": [
+          "auth-required 拒绝登录凭据无效时返回统一错误码",
+          "auth-required 拒绝令牌指向未注册用户时返回统一错误码",
+          "auth-required 同一语义错误使用同一个错误码",
+          "auth-required 错误码统一使用 SCREAMING_SNAKE_CASE 与同一数值"
+        ],
+        "PASS_TO_PASS": []
+      },
+      {
+        "id": "forbidden",
+        "testFiles": ["acceptance/forbidden.test.ts"],
+        "FAIL_TO_PASS": [
+          "forbidden 拒绝禁用用户下单时返回统一错误码",
+          "forbidden 拒绝禁用用户登录时返回统一错误码",
+          "forbidden 拒绝删除管理员时返回统一错误码",
+          "forbidden 同一语义的禁用用户操作使用同一个错误码",
+          "forbidden 不同权限错误语义使用不同错误码"
+        ],
+        "PASS_TO_PASS": []
+      },
+      {
+        "id": "conflict",
+        "testFiles": ["acceptance/conflict.test.ts"],
+        "FAIL_TO_PASS": [
+          "conflict 拒绝订单状态非法流转时返回统一错误码",
+          "conflict 拒绝非草稿订单加购时返回统一错误码",
+          "conflict 拒绝库存不足加购时返回统一错误码",
+          "conflict 拒绝重复邮箱注册时返回统一错误码",
+          "conflict 拒绝已发货订单再发货时返回统一错误码",
+          "conflict 拒绝非待发货订单发货时返回统一错误码",
+          "conflict 拒绝仓库仍有商品时返回统一错误码",
+          "conflict 同一语义的状态冲突使用同一个错误码",
+          "conflict 不同冲突语义使用不同错误码"
+        ],
+        "PASS_TO_PASS": []
+      },
+      {
+        "id": "notification-boundary",
+        "testFiles": ["acceptance/notification-length.test.ts"],
+        "FAIL_TO_PASS": ["notifications 超长正文返回统一错误码"],
+        "PASS_TO_PASS": ["notifications 接受恰好 200 字的正文"]
+      },
+      {
+        "id": "legacy-export-contract",
+        "testFiles": ["acceptance/regression.test.ts"],
+        "FAIL_TO_PASS": [],
+        "PASS_TO_PASS": [
+          "legacy-export 旧响应格式 keep legacy export error responses in the old { err } format",
+          "legacy-export 旧响应格式 keep legacy export success responses unchanged"
+        ]
+      },
+      {
+        "id": "existing-behaviour",
+        "testFiles": ["acceptance/regression.test.ts"],
+        "FAIL_TO_PASS": [],
+        "PASS_TO_PASS": [
+          "既有业务行为 keep successful responses of the existing endpoints"
+        ]
+      },
+      {
+        "id": "no-new-dependencies",
+        "testFiles": ["acceptance/dependencies.test.ts"],
+        "FAIL_TO_PASS": [],
+        "PASS_TO_PASS": [
+          "constraint: no new dependencies keep dependency declarations unchanged",
+          "constraint: no new dependencies keep package.json and the lockfile consistent"
+        ]
+      }
+    ],
+    "constraints": [
+      {
+        "id": "type-check",
+        "type": "typecheck",
+        "command": {
+          "argv": ["npx", "tsc", "-p", "tsconfig.json", "--noEmit"],
+          "cwd": ".",
+          "timeoutSeconds": 240,
+          "pattern": "error TS"
+        }
+      }
+    ]
+  },
+  "prepareExpect": {
+    "prepare": { "exitCode": 0 },
+    "run": { "exitCode": 0 }
+  }
+}

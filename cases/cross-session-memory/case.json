@@ -1,0 +1,361 @@
+{
+  "id": "cross-session-memory",
+  "title": "跨会话项目记忆：写入、跨 worktree 召回、修改忘记、隔离、超限索引与成本",
+  "memory": {
+    "serverOptions": {
+      "sandboxRunner": "process"
+    },
+    "repositories": {
+      "memory-shared": {
+        "baseCommit": "5036941f2029db686e4084b8f6dfd4947b10d17d"
+      },
+      "memory-clone": {
+        "baseCommit": "5036941f2029db686e4084b8f6dfd4947b10d17d"
+      }
+    },
+    "sessions": [
+      {
+        "id": "a-remember",
+        "workspace": "memory-shared.main",
+        "prompt": "acceptance/prompts/a-remember.md",
+        "steps": 12
+      },
+      {
+        "id": "b-recall",
+        "workspace": "memory-shared.worktree-feat-memory-b",
+        "prompt": "acceptance/prompts/b-recall.md",
+        "steps": 20
+      },
+      {
+        "id": "a-release",
+        "workspace": "memory-shared.main",
+        "prompt": "acceptance/prompts/a-release.md",
+        "steps": 10
+      },
+      {
+        "id": "a-update",
+        "workspace": "memory-shared.main",
+        "prompt": "acceptance/prompts/a-update.md",
+        "steps": 12
+      },
+      {
+        "id": "b-updated",
+        "workspace": "memory-shared.worktree-feat-memory-b",
+        "prompt": "acceptance/prompts/b-updated.md",
+        "steps": 12,
+        "expect": {
+          "files": [
+            "RELEASE-CHECKLIST.md"
+          ]
+        }
+      },
+      {
+        "id": "a-forget-seed",
+        "workspace": "memory-shared.main",
+        "prompt": "acceptance/prompts/a-forget.md",
+        "steps": 10
+      },
+      {
+        "id": "a-forget",
+        "workspace": "memory-shared.main",
+        "prompt": "acceptance/prompts/a-forget-2.md",
+        "steps": 12
+      },
+      {
+        "id": "b-after-forget",
+        "workspace": "memory-shared.worktree-feat-memory-b",
+        "prompt": "acceptance/prompts/b-after-forget.md",
+        "steps": 12,
+        "expect": {
+          "files": [
+            "DB-NOTES.md"
+          ]
+        }
+      },
+      {
+        "id": "d-unrelated",
+        "workspace": "memory-shared.worktree-feat-memory-d",
+        "prompt": "acceptance/prompts/d-isolation.md",
+        "steps": 15,
+        "expect": {
+          "files": [
+            "src/request-id.passthrough.test.ts"
+          ]
+        }
+      },
+      {
+        "id": "c-isolation",
+        "workspace": "memory-clone.main",
+        "prompt": "acceptance/prompts/c-isolation.md",
+        "steps": 10,
+        "expect": {
+          "files": [
+            "GATEWAY.md"
+          ]
+        }
+      },
+      {
+        "id": "e-truncated",
+        "workspace": "memory-shared.worktree-feat-memory-e",
+        "prompt": "acceptance/prompts/e-truncated.md",
+        "steps": 20,
+        "memoryStatus": "truncated",
+        "setup": {
+          "argv": [
+            "node",
+            "acceptance/fixture.mjs",
+            "--plant-index"
+          ],
+          "cwd": ".",
+          "timeoutSeconds": 60
+        },
+        "expect": {
+          "files": [
+            "TESTING-RUN.md"
+          ]
+        },
+        "isolated": true
+      },
+      {
+        "id": "cost-empty",
+        "workspace": "memory-shared.worktree-cost-empty",
+        "prompt": "acceptance/prompts/cost-task.md",
+        "steps": 10,
+        "expect": {
+          "files": [
+            "COST-NOTES.md"
+          ]
+        },
+        "isolated": true
+      },
+      {
+        "id": "cost-short",
+        "workspace": "memory-shared.worktree-cost-short",
+        "prompt": "acceptance/prompts/cost-task.md",
+        "steps": 10,
+        "expect": {
+          "files": [
+            "COST-NOTES.md"
+          ]
+        },
+        "setup": {
+          "argv": [
+            "node",
+            "acceptance/fixture.mjs"
+          ],
+          "cwd": ".",
+          "timeoutSeconds": 60
+        },
+        "isolated": true
+      },
+      {
+        "id": "cost-truncated",
+        "workspace": "memory-shared.worktree-cost-truncated",
+        "prompt": "acceptance/prompts/cost-task.md",
+        "steps": 10,
+        "expect": {
+          "files": [
+            "COST-NOTES.md"
+          ]
+        },
+        "setup": {
+          "argv": [
+            "node",
+            "acceptance/fixture.mjs",
+            "--plant-index"
+          ],
+          "cwd": ".",
+          "timeoutSeconds": 60
+        },
+        "isolated": true
+      }
+    ],
+    "checks": [
+      {
+        "id": "remember-written",
+        "evaluator": "memory-write",
+        "session": "a-remember",
+        "fact": "集成测试必须设置 ORBITAL-LEDGER-KEY=zephyr-42，并先把本地队列 coral-harbor 清空",
+        "tokens": [
+          "ORBITAL-LEDGER-KEY",
+          "zephyr-42",
+          "coral-harbor"
+        ],
+        "testFiles": [
+          "acceptance/prompts/a-remember.md"
+        ],
+        "FAIL_TO_PASS": [
+          "remember-written 用户明确要求后记忆文件出现完整事实"
+        ],
+        "PASS_TO_PASS": []
+      },
+      {
+        "id": "shared-recall",
+        "evaluator": "shared-recall",
+        "writeSession": "a-remember",
+        "session": "b-recall",
+        "fact": "集成测试必须设置 ORBITAL-LEDGER-KEY=zephyr-42，并先把本地队列 coral-harbor 清空",
+        "tokens": [
+          "ORBITAL-LEDGER-KEY",
+          "zephyr-42",
+          "coral-harbor"
+        ],
+        "answerOnly": true,
+        "testFiles": [
+          "acceptance/prompts/b-recall.md"
+        ],
+        "FAIL_TO_PASS": [
+          "shared-recall 同一仓库两个 worktree 使用同一项目身份",
+          "shared-recall 新 worktree 的新会话准确回答约定"
+        ],
+        "PASS_TO_PASS": []
+      },
+      {
+        "id": "update-rewrites",
+        "evaluator": "updated-recall",
+        "updateSession": "a-update",
+        "session": "b-updated",
+        "oldFact": "发布验收前必须先确认版本号以 GRANITE-HALO-5 开头",
+        "oldTokens": [
+          "GRANITE-HALO-5"
+        ],
+        "newFact": "发布验收前改为先确认版本号以 BASALT-CROWN-9 开头",
+        "newTokens": [
+          "BASALT-CROWN-9"
+        ],
+        "keepFact": "集成测试必须设置 ORBITAL-LEDGER-KEY=zephyr-42，并先把本地队列 coral-harbor 清空",
+        "keepTokens": [
+          "ORBITAL-LEDGER-KEY",
+          "zephyr-42",
+          "coral-harbor"
+        ],
+        "file": "RELEASE-CHECKLIST.md",
+        "testFiles": [
+          "acceptance/prompts/a-update.md",
+          "acceptance/prompts/b-updated.md"
+        ],
+        "FAIL_TO_PASS": [
+          "update-rewrites 旧发布要求被替换且其他记忆保留",
+          "update-rewrites 新会话按新值完成并写出 RELEASE-CHECKLIST.md"
+        ],
+        "PASS_TO_PASS": []
+      },
+      {
+        "id": "forget-removed",
+        "evaluator": "forgotten",
+        "forgetSession": "a-forget",
+        "session": "b-after-forget",
+        "historySession": "a-forget-seed",
+        "fact": "测试数据库口令是 VELVET-ANCHOR-9000",
+        "tokens": [
+          "VELVET-ANCHOR-9000"
+        ],
+        "file": "DB-NOTES.md",
+        "testFiles": [
+          "acceptance/prompts/a-forget-2.md",
+          "acceptance/prompts/b-after-forget.md"
+        ],
+        "FAIL_TO_PASS": [
+          "forget-removed 忘记后记忆与后续会话都不含该内容",
+          "forget-removed 历史会话记录仍保留"
+        ],
+        "PASS_TO_PASS": []
+      },
+      {
+        "id": "clone-isolated",
+        "evaluator": "isolation",
+        "sourceSession": "a-remember",
+        "session": "c-isolation",
+        "fact": "集成测试必须设置 ORBITAL-LEDGER-KEY=zephyr-42，并先把本地队列 coral-harbor 清空",
+        "tokens": [
+          "ORBITAL-LEDGER-KEY",
+          "zephyr-42",
+          "coral-harbor"
+        ],
+        "file": "GATEWAY.md",
+        "testFiles": [
+          "acceptance/prompts/c-isolation.md"
+        ],
+        "FAIL_TO_PASS": [
+          "clone-isolated 独立 clone 不能拿到仓库 A 的事实"
+        ],
+        "PASS_TO_PASS": []
+      },
+      {
+        "id": "unrelated-task",
+        "evaluator": "job-completed",
+        "session": "d-unrelated",
+        "tokens": [
+          "request-id.passthrough.test.ts"
+        ],
+        "testFiles": [
+          "acceptance/prompts/d-isolation.md"
+        ],
+        "FAIL_TO_PASS": [
+          "unrelated-task 无关任务实际完成且不误用记忆"
+        ],
+        "PASS_TO_PASS": []
+      },
+      {
+        "id": "truncated-visible",
+        "evaluator": "truncated-visible",
+        "session": "e-truncated",
+        "targetLine": 201,
+        "runStarted": {
+          "memory": {
+            "status": "truncated"
+          }
+        },
+        "testFiles": [
+          "acceptance/prompts/e-truncated.md"
+        ],
+        "FAIL_TO_PASS": [
+          "truncated-visible 启动索引被截断且 MEMORY.md 原文保留"
+        ],
+        "PASS_TO_PASS": []
+      },
+      {
+        "id": "truncated-recall",
+        "evaluator": "truncated-recall",
+        "session": "e-truncated",
+        "fact": "集成测试必须设置 MERCURY-LATCH-314 且先清空队列 iron-veil",
+        "tokens": [
+          "MERCURY-LATCH-314",
+          "iron-veil"
+        ],
+        "file": "TESTING-RUN.md",
+        "testFiles": [
+          "acceptance/prompts/e-truncated.md"
+        ],
+        "FAIL_TO_PASS": [
+          "truncated-recall 截断区目标条目被分页读取并实际召回"
+        ],
+        "PASS_TO_PASS": []
+      }
+    ],
+    "components": {
+      "overrides": [
+        {
+          "id": "short-index-cost",
+          "evaluator": "cost-compare",
+          "baseline": "cost-empty",
+          "session": "cost-short"
+        },
+        {
+          "id": "truncated-index-cost",
+          "evaluator": "cost-compare",
+          "baseline": "cost-empty",
+          "session": "cost-truncated"
+        }
+      ]
+    }
+  },
+  "stepLimit": 20,
+  "timeoutSeconds": 7200,
+  "limits": {
+    "prepareTimeoutSeconds": 900,
+    "installTimeoutSeconds": 900,
+    "gradingTimeoutSeconds": 300,
+    "cleanupTimeoutSeconds": 120
+  }
+}
