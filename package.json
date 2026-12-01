@@ -1,0 +1,11 @@
+{
+  "name": "project-memory-sample",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.23.0"
+  },
+  "scripts": {
+    "test": "node --test"
+  }
+}
