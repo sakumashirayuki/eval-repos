@@ -13,7 +13,6 @@ cases/<caseId>/
   prompt.md               # 发给 Agent 的任务原文
   acceptance/             # 本题行为测试、回归测试、约束测试与测试工具
 samples/
-  chat-composer/          # 可单独运行的小型聊天前端
   order-service/          # order-errors、memory-development 使用的样本项目
   memory-sample/          # cross-session-memory 使用的样本项目
 src/
