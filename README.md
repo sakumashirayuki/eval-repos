@@ -1,7 +1,7 @@
 # 本地 Agent 评测仓库
 
 用 Promptfoo 调度，调用本机 Harness 跑评测题，业务验收由仓库内固定的测试和共用判分程序完成。
-题目、适配器、判分程序和验收测试都在这个仓库里；被评测的样本代码在各自的内层 Git 仓库里。
+题目、适配器、判分程序、验收测试和被评测的样本项目都在这个仓库里。
 
 ## 目录
 
@@ -9,9 +9,12 @@
 promptfooconfig.yaml      # Prompt、Provider、用例 vars 与公共断言
 profiles/<name>.json      # Provider、模型、窗口、输出上限与压缩参数（不含凭据）
 cases/<caseId>/
-  case.json               # 样本、baseCommit、安装/准备/运行命令、预算、检查项与测试清单
+  case.json               # 样本来源、安装/准备/运行命令、预算、检查项与测试清单
   prompt.md               # 发给 Agent 的任务原文
   acceptance/             # 本题行为测试、回归测试、约束测试与测试工具
+samples/
+  order-service/          # order-errors、memory-development 使用的样本项目
+  memory-sample/          # cross-session-memory 使用的样本项目
 src/
   prompt.mjs              # 按 vars.caseId 读取任务原文
   provider.mjs            # Provider 入口：建尝试目录与指纹 → 选场景 → 落盘结果
@@ -93,7 +96,7 @@ npm run eval -- --config promptfooconfig.yaml --filter-pattern cross-session-mem
 
 ## 记忆辅助开发题（memory-development）
 
-题目使用固定版本的 `order-service`：第一个会话记住资源不存在的错误码约定，第二个会话在同仓库的另一个 worktree 修改订单与商品查询接口。运行前在 `local.json` 配置 `harnessCheckout` 与 `repositories.order-service`。
+题目使用 `samples/order-service` 中的固定版本：第一个会话记住资源不存在的错误码约定，第二个会话在同仓库的另一个 worktree 修改订单与商品查询接口。运行前在 `local.json` 配置 `harnessCheckout`。
 
 ```sh
 npm run eval -- --config promptfooconfig.yaml --filter-pattern memory-development --no-cache --max-concurrency 1
@@ -103,22 +106,21 @@ npm run eval -- --config promptfooconfig.yaml --filter-pattern memory-developmen
 
 ## 样本来源
 
-样本保存在同一 GitHub 仓库的独立分支。先克隆 Westie 和两个样本到本机：
+样本项目已经提交在评测仓库的 `samples/` 目录中。只需克隆评测仓库和 Westie：
 
 ```sh
 git clone https://github.com/sakumashirayuki/westie.git
-git clone --single-branch --branch samples/order-service https://github.com/sakumashirayuki/eval-repos.git order-service
-git clone --single-branch --branch samples/memory-sample https://github.com/sakumashirayuki/eval-repos.git memory-sample
+git clone https://github.com/sakumashirayuki/eval-repos.git
 ```
 
 1. 在 Westie checkout 中运行 `npm ci`。回到评测仓库运行 `npm ci`。
-2. 复制 `local.example.json` 为 `local.json`，填写 Westie 和样本的绝对路径。将
-   `memory-shared` 和 `memory-clone` 都指向 `memory-sample`。每次评测会按角色分别克隆，
-   并为同仓库会话创建 linked worktree。
-3. 运行 `npm run test:acceptance-selfcheck` 校验 `order-errors` 的基线。
-   它会从题目固定的 `baseCommit` 重新克隆副本、安装依赖并判分，核对每个
-   `FAIL_TO_PASS` 在起始版本失败、每个 `PASS_TO_PASS` 在起始版本通过。
-4. 配置模型凭据后运行评测。样本或固定提交缺失会触发预检失败。
+2. 复制 `local.example.json` 为 `local.json`，填写 Westie 路径和凭据文件。
+   评测器会从当前评测仓库提交中的 `samples/` 子目录准备独立 Git 工作副本，
+   同一仓库的记忆会话使用 linked worktree。
+3. 运行 `npm run test:acceptance-selfcheck` 校验 `order-errors` 的基线。这一步只需评测仓库及其 npm 依赖。
+   它会从内置样本准备固定副本、安装依赖并判分，核对每个 `FAIL_TO_PASS` 在起始版本失败、
+   每个 `PASS_TO_PASS` 在起始版本通过。
+4. 配置模型凭据后运行评测。内置样本和题目随评测仓库版本一起固定。
 
 ## 本机配置
 
@@ -127,7 +129,7 @@ git clone --single-branch --branch samples/memory-sample https://github.com/saku
 | 字段 | 含义 |
 | --- | --- |
 | `harnessCheckout` | 被测 Harness 的 checkout 绝对路径，预检时会执行它的 `npm run build:server` |
-| `repositories.<name>` | 题目里 `repository` / `memory.repositories` 名称到本机样本仓库路径的映射（如 `order-service`、`memory-shared`、`memory-clone`） |
+| `repositories.<name>` | 可选。仅供自定义题目把仓库名称映射到外部样本路径；内置题目直接使用 `samples/` |
 | `credentialsFile` | Harness 启动时读取的 `--env-file` 文件（例如 Harness 自己的 `.env`）；`null` 表示不加载 |
 | `runtime.npmCacheDirectory` | 可选。工作副本安装依赖用的 npm cache 目录 |
 | `runtime.harnessEnvironment` | 可选。额外注入 Harness 进程的环境变量。只放非敏感值，键值会记入环境指纹 |
@@ -187,8 +189,8 @@ results/attempt-001/
 
 | 步骤 | 行为 |
 | --- | --- |
-| 预检 | 校验题目与 profile；样本仓库干净且 `baseCommit` 可达；在 Harness checkout 里执行 `npm run build:server` |
-| 准备代码 | 从 `baseCommit` 建独立 clone，安装锁定依赖，执行 `repository.prepare` / `repository.run` 并核对预期结果 |
+| 预检 | 校验题目与 profile；准备内置或外部样本并核对固定版本；在 Harness checkout 里执行 `npm run build:server` |
+| 准备代码 | 从固定样本内容建独立 clone，安装锁定依赖，执行 `repository.prepare` / `repository.run` 并核对预期结果 |
 | 执行任务 | 每次尝试启动独立 Harness 进程（独立数据库、loopback 端口），`select-workspace` 绑定本次工作副本，`runs:stream` 发起任务 |
 | 停止与留证 | 关闭本次服务，保存诊断、完整工作副本、变更清单（含未跟踪文件）与 diff |
 | 验收 | 复制产物到验收副本，安装依赖，用评测仓库锁定的 Vitest 执行题目声明的测试，再执行约束命令 |

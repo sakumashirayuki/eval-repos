@@ -9,7 +9,7 @@ import { join } from "node:path";
 
 import { anySignal, workspaceEnv } from "../attempt-env.mjs";
 import {
-  COMMIT_PATTERN,
+  validateSampleSource,
   validateChecks,
   validateCommand,
   validateConstraints,
@@ -56,9 +56,7 @@ export const standardScenario = {
     if (typeof repository?.name !== "string" || repository.name.trim() === "") {
       fail("repository.name must be a non-empty string");
     }
-    if (typeof repository?.baseCommit !== "string" || !COMMIT_PATTERN.test(repository.baseCommit)) {
-      fail("repository.baseCommit must be a full 40-character commit hash");
-    }
+    validateSampleSource(repository, "repository", fail);
     for (const command of ["prepare", "install", "run"]) {
       validateCommand(repository?.[command], `repository.${command}`, fail);
     }
@@ -82,7 +80,7 @@ export const standardScenario = {
     return {
       repository: {
         name: repository.name,
-        baseCommit: repository.baseCommit,
+        ...(repository.sample === undefined ? { baseCommit: repository.baseCommit } : { sample: repository.sample }),
         prepare: normalizeCommand(repository.prepare),
         install: normalizeCommand(repository.install),
         run: normalizeCommand(repository.run),

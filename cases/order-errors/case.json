@@ -3,7 +3,7 @@
   "title": "订单服务统一错误码",
   "repository": {
     "name": "order-service",
-    "baseCommit": "01dc60c49ff3739a53bdf75415063c445269c7f8",
+    "sample": "order-service",
     "install": {
       "argv": ["npm", "install", "--no-audit", "--no-fund"],
       "cwd": "."

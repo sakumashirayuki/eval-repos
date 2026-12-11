@@ -20,6 +20,17 @@ export class InvalidConfigError extends Error {
   }
 }
 
+export function validateSampleSource(repository, label, fail) {
+  if (repository?.sample !== undefined) {
+    if (repository.baseCommit !== undefined) fail(`${label} must specify only one of sample and baseCommit`);
+    if (typeof repository.sample !== "string" || !ID_PATTERN.test(repository.sample)) {
+      fail(`${label}.sample must be a sample directory name`);
+    }
+  } else if (typeof repository?.baseCommit !== "string" || !COMMIT_PATTERN.test(repository.baseCommit)) {
+    fail(`${label}.baseCommit must be a full 40-character commit hash when sample is omitted`);
+  }
+}
+
 /** 校验 timeoutSeconds 与 limits.* 四个超时，所有题型共用。 */
 export function validateLimits(definition, fail) {
   const timeoutSeconds = definition?.timeoutSeconds;

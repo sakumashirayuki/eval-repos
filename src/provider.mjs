@@ -1,5 +1,6 @@
 import { join } from "node:path";
 
+import { prepareCaseSamples } from "./bundled-samples.mjs";
 import { buildFingerprint } from "./fingerprint.mjs";
 import { pathExists, writeJsonFile } from "./files.mjs";
 import { gradeAttempt } from "./grading.mjs";
@@ -115,7 +116,10 @@ export async function executeAttempt({
   // 两种场景都复用 local.json 的本机 Harness checkout；未配置时留空（预检会报错）。
   const harnessCheckout = localConfig.harnessCheckout ?? "";
   const harnessCommit = harnessCheckout === "" ? null : await gitCommit(harnessCheckout);
+  const evalCommit = await gitCommit(evalPath());
+  ({ caseDefinition, localConfig } = await prepareCaseSamples({ caseDefinition, localConfig, directory, evalCommit }));
   const fingerprint = await buildFingerprint({
+    evalCommit,
     caseDefinition,
     caseHash,
     harnessCheckout,

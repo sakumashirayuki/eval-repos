@@ -11,6 +11,7 @@ import { join } from "node:path";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 
+import { prepareCaseSamples } from "../src/bundled-samples.mjs";
 import { loadCase } from "../src/case.mjs";
 import { runCommand } from "../src/exec.mjs";
 import { gradeAttempt, collectTestOutcomes } from "../src/grading.mjs";
@@ -23,7 +24,7 @@ import {
 } from "../src/workspace.mjs";
 
 const caseIds = process.argv.slice(2);
-const localConfig = await loadLocalConfig();
+const localConfig = await loadLocalConfig({ required: false });
 const cases = caseIds.length > 0
   ? await Promise.all(caseIds.map((caseId) => loadCase(caseId)))
   : [await loadCase("order-errors")];
@@ -34,16 +35,18 @@ const record = (ok, message) => {
   process.stdout.write(`   ${ok ? "ok  " : "FAIL"} ${message}\n`);
 };
 
-for (const caseDefinition of cases) {
-  process.stdout.write(`\n== ${caseDefinition.caseId} @ ${caseDefinition.repository.baseCommit}\n`);
-  const repositoryPath = localConfig.repositories[caseDefinition.repository.name];
-  await inspectSample(repositoryPath, caseDefinition.repository.baseCommit);
-
+for (const definition of cases) {
   const scratch = process.env.EVAL_SELFCHECK_DIR ?? await mkdtemp(
-    join(tmpdir(), `eval-selfcheck-${caseDefinition.caseId}-`),
+    join(tmpdir(), `eval-selfcheck-${definition.caseId}-`),
   );
   try {
     await mkdir(scratch, { recursive: true });
+    const { caseDefinition, localConfig: preparedConfig } = await prepareCaseSamples({
+      caseDefinition: definition, localConfig, directory: scratch,
+    });
+    const repositoryPath = preparedConfig.repositories[caseDefinition.repository.name];
+    process.stdout.write(`\n== ${caseDefinition.caseId} @ ${caseDefinition.repository.baseCommit}\n`);
+    await inspectSample(repositoryPath, caseDefinition.repository.baseCommit);
     const workspacePath = join(scratch, "workspace");
     const acceptanceWorkspacePath = join(scratch, "acceptance-workspace");
     const env = { ...process.env, CI: "1" };

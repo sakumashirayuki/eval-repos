@@ -1,10 +1,7 @@
 import { readFile } from "node:fs/promises";
-import { dirname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { join } from "node:path";
 
 import { readJsonLines, sha256 } from "./files.mjs";
-
-const EVAL_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
 /**
  * 一次尝试的环境指纹：决定“两批结果能不能直接比较”的版本信息。
@@ -13,6 +10,7 @@ const EVAL_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 export async function buildFingerprint({
   caseDefinition,
   caseHash,
+  evalCommit,
   harnessCheckout,
   harnessCommit,
   profile,
@@ -22,7 +20,7 @@ export async function buildFingerprint({
   return {
     caseId: caseDefinition.caseId,
     caseHash,
-    evalCommit: await gitHead(EVAL_ROOT),
+    evalCommit,
     harnessCommit,
     harnessCheckout,
     // 跨会话记忆题目在 memory.repositories 里按仓库声明基线提交。
@@ -40,16 +38,6 @@ export async function buildFingerprint({
     ),
     skillInventoryDigest: await skillInventoryDigest(),
   };
-}
-
-export async function gitHead(directory) {
-  const { runCommand } = await import("./exec.mjs");
-  // 评测仓库本身可能还没初始化 Git（例如第一次运行），此时把版本号记为空。
-  const result = await runCommand(["git", "rev-parse", "HEAD"], {
-    cwd: directory,
-    timeoutMs: 15_000,
-  }).catch(() => ({ exitCode: null, stdout: "" }));
-  return result.exitCode === 0 ? result.stdout.trim() : null;
 }
 
 async function optionalDigest(path) {

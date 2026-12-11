@@ -7,7 +7,7 @@
 import { join } from "node:path";
 
 import {
-  COMMIT_PATTERN,
+  validateSampleSource,
   MEMORY_STATUSES,
   SESSION_ID_PATTERN,
   validateChecks,
@@ -258,11 +258,7 @@ function validateMemorySection(section, fail) {
   } else {
     for (const [name, repository] of Object.entries(repositories)) {
       if (!SESSION_ID_PATTERN.test(name)) fail(`${label}.repositories.${name} key must be lower-kebab-case`);
-      // 必须是完整 40 位 hash：短 hash/分支名会随仓库更新漂移，破坏基线可复现性，
-      // 且非法值要等 git checkout 才暴露（几分钟的克隆白跑）。
-      if (typeof repository?.baseCommit !== "string" || !COMMIT_PATTERN.test(repository.baseCommit)) {
-        fail(`${label}.repositories.${name}.baseCommit must be a full 40-character commit hash`);
-      }
+      validateSampleSource(repository, `${label}.repositories.${name}`, fail);
     }
   }
   validateCommand(section.setup, `${label}.setup`, fail);

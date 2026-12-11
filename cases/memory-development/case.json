@@ -4,7 +4,7 @@
   "memory": {
     "serverOptions": { "sandboxRunner": "process" },
     "repositories": {
-      "order-service": { "baseCommit": "01dc60c49ff3739a53bdf75415063c445269c7f8" }
+      "order-service": { "sample": "order-service" }
     },
     "sessions": [
       {

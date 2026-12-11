@@ -7,10 +7,10 @@
     },
     "repositories": {
       "memory-shared": {
-        "baseCommit": "5036941f2029db686e4084b8f6dfd4947b10d17d"
+        "sample": "memory-sample"
       },
       "memory-clone": {
-        "baseCommit": "5036941f2029db686e4084b8f6dfd4947b10d17d"
+        "sample": "memory-sample"
       }
     },
     "sessions": [
