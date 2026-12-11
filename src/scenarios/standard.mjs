@@ -9,6 +9,7 @@ import { join } from "node:path";
 
 import { anySignal, workspaceEnv } from "../attempt-env.mjs";
 import {
+  isRelativePath,
   validateSampleSource,
   validateChecks,
   validateCommand,
@@ -69,6 +70,10 @@ export const standardScenario = {
     if (!Number.isSafeInteger(definition?.maxSteps) || definition.maxSteps <= 0) {
       fail("maxSteps must be a positive integer");
     }
+    const workspace = definition?.acceptance?.vitestWorkspace;
+    if (workspace !== undefined && (!workspace || !isRelativePath(workspace))) {
+      fail("acceptance.vitestWorkspace must be a relative directory inside the workspace");
+    }
     validateChecks(definition?.acceptance?.checks, "acceptance.checks", fail);
     validateConstraints(definition?.acceptance?.constraints, fail);
   },
@@ -88,6 +93,7 @@ export const standardScenario = {
         run: normalizeCommand(repository.run),
       },
       maxSteps: definition.maxSteps,
+      vitestWorkspace: definition.acceptance.vitestWorkspace,
       checks: checks.map((check) => ({
         id: check.id,
         testFiles: check.testFiles,

@@ -14,12 +14,7 @@
     "test:acceptance-selfcheck": "node test/acceptance-selfcheck.mjs"
   },
   "devDependencies": {
-    "@testing-library/react": "^16.3.3",
-    "jsdom": "^26.1.0",
-    "lucide-react": "^1.47.0",
     "promptfoo": "0.125.1",
-    "react": "^19.2.7",
-    "react-dom": "^19.2.7",
     "typescript": "5.9.3",
     "vitest": "2.1.9"
   }

@@ -55,6 +55,7 @@
     "cleanupTimeoutSeconds": 60
   },
   "acceptance": {
+    "vitestWorkspace": "web",
     "checks": [
       {
         "id": "expand-interaction",

@@ -1,7 +1,8 @@
-import { mkdir, readFile, writeFile } from "node:fs/promises";
-import { join, relative } from "node:path";
+import { mkdir, readFile, realpath, writeFile } from "node:fs/promises";
+import { createRequire } from "node:module";
+import { dirname, join, relative } from "node:path";
 
-import { runCommand, tailLines } from "./exec.mjs";
+import { resolveWithin, runCommand, tailLines } from "./exec.mjs";
 import { readJsonFile, writeJsonFile } from "./files.mjs";
 import { evalPath } from "./paths.mjs";
 
@@ -37,8 +38,7 @@ export async function gradeAttempt({
   });
 
   const execution = await runner(vitest.argv, {
-    // 测试从题目目录加载，工作目录指向验收副本，测试才能按常规方式找到产物。
-    cwd: acceptanceWorkspacePath,
+    cwd: vitest.cwd,
     env: {
       ...env,
       CURRENT_WORKING_DIRECTORY: acceptanceWorkspacePath,
@@ -77,32 +77,37 @@ export async function gradeAttempt({
   return { checks };
 }
 
-/**
- * 在验收副本里跑评测仓库锁定的 Vitest：root 指向题目目录，配置由这里生成，
- * `order-service-src` 别名指向验收副本，因此测试总是加载产物代码。
- */
+/** 题目持有验收用例和配置，可指定使用验收副本中的 Vitest。 */
 export async function prepareVitestRun({
   caseDefinition,
   acceptanceWorkspacePath,
   artifactsDirectory,
 }) {
-  const configPath = join(acceptanceWorkspacePath, ".eval-vitest.config.mjs");
   await mkdir(acceptanceWorkspacePath, { recursive: true });
   await mkdir(artifactsDirectory, { recursive: true });
   const reportPath = join(artifactsDirectory, "vitest-report.json");
   // 传给 Vitest 的文件列表必须与加载后的题目定义一致（按相对路径排序，去重）。
   const testFiles = [...new Set(caseDefinition.checks.flatMap((check) => check.testFiles))].sort();
-  await writeFile(
-    configPath,
-    renderVitestConfig(join(acceptanceWorkspacePath, "src")),
-    "utf8",
-  );
+  let cwd = acceptanceWorkspacePath;
+  let root = caseDefinition.directory;
+  let configPath = join(cwd, ".eval-vitest.config.mjs");
+  let executable = evalPath("node_modules/vitest/vitest.mjs");
+  if (caseDefinition.vitestWorkspace !== undefined) {
+    cwd = resolveWithin(acceptanceWorkspacePath, caseDefinition.vitestWorkspace);
+    root = cwd;
+    configPath = join(caseDefinition.directory, "vitest.config.mjs");
+    const require = createRequire(join(cwd, "package.json"));
+    const manifest = resolveWithin(await realpath(acceptanceWorkspacePath), require.resolve("vitest/package.json"));
+    executable = join(dirname(manifest), "vitest.mjs");
+  } else {
+    await writeFile(configPath, renderVitestConfig(join(cwd, "src")), "utf8");
+  }
   const argv = [
     process.execPath,
-    evalPath("node_modules/vitest/vitest.mjs"),
+    executable,
     "run",
     "--root",
-    caseDefinition.directory,
+    root,
     "--config",
     configPath,
     "--reporter=json",
@@ -110,7 +115,7 @@ export async function prepareVitestRun({
     "--no-color",
     ...testFiles.map((name) => join(caseDefinition.directory, name)),
   ];
-  return { argv, reportPath, testFiles };
+  return { argv, cwd, reportPath, testFiles };
 }
 
 /** 测试配置由判分程序生成：产物里的 vitest.config.ts 与 package.json scripts 都不参与。 */
@@ -118,16 +123,13 @@ export function renderVitestConfig(acceptanceSourcePath) {
   return [
     "// 由评测仓库的共用判分程序生成，每次验收覆盖。",
     "export default {",
-    '  esbuild: { jsx: "automatic" },',
     "  test: {",
-    '    include: ["**/*.test.{ts,tsx}"],',
+    '    include: ["**/*.test.ts"],',
     '    environment: "node",',
     "    globals: false,",
     "  },",
     "  resolve: {",
-    '    dedupe: ["react", "react-dom", "lucide-react"],',
     "    alias: {",
-    `      "sample-root": ${JSON.stringify(join(acceptanceSourcePath, ".."))},`,
     `      "order-service-src": ${JSON.stringify(acceptanceSourcePath)},`,
     "    },",
     "  },",

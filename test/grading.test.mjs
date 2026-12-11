@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 
+import { loadCase } from "../src/case.mjs";
 import {
   collectTestOutcomes,
   gradeAttempt,
@@ -148,25 +149,31 @@ test("vitest invocation pins the eval repository runner and the acceptance alias
   }
 });
 
-test("vitest invocation supports React TSX acceptance cases", async () => {
-  const attemptDirectory = await mkdtemp(join(tmpdir(), "vitest-react-invocation-"));
-  try {
-    await prepareVitestRun({
-      caseDefinition: {
-        directory: "/eval/cases/expand-input",
-        checks: [{ testFiles: ["acceptance/ConversationComposer.test.tsx"] }],
-      },
-      acceptanceWorkspacePath: attemptDirectory,
-      artifactsDirectory: join(attemptDirectory, "artifacts"),
-    });
-    const config = await readFile(join(attemptDirectory, ".eval-vitest.config.mjs"), "utf8");
-    assert.match(config, /include: \["\*\*\/\*\.test\.\{ts,tsx\}"\]/);
-    assert.match(config, /environment: "node"/);
-    assert.match(config, /jsx: "automatic"/);
-    assert.match(config, /sample-root/);
-    assert.match(config, /dedupe: \["react", "react-dom", "lucide-react"\]/);
-  } finally {
-    await rm(attemptDirectory, { recursive: true, force: true });
+test("expand-input uses the installed web workspace Vitest and the case-owned tests and config", async (t) => {
+  const directory = await realpath(await mkdtemp(join(tmpdir(), "vitest-workspace-")));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const caseDefinition = await loadCase("expand-input");
+
+  for (const location of ["outside", "hoisted", "web"]) {
+    const parent = join(directory, location);
+    const workspace = join(parent, "repo");
+    const web = join(workspace, "web");
+    const root = { outside: parent, hoisted: workspace, web }[location];
+    const args = { caseDefinition, acceptanceWorkspacePath: workspace, artifactsDirectory: join(parent, "artifacts") };
+    await mkdir(web, { recursive: true });
+    const pkg = join(root, "node_modules", "vitest");
+    await mkdir(pkg, { recursive: true });
+    await writeFile(join(pkg, "package.json"), JSON.stringify({ name: "vitest" }));
+    if (location === "outside") {
+      await assert.rejects(prepareVitestRun(args), /escapes the workspace/);
+      continue;
+    }
+    const { argv, cwd } = await prepareVitestRun(args);
+    assert.equal(cwd, web);
+    assert.equal(argv[1], join(pkg, "vitest.mjs"));
+    assert.equal(argv[argv.indexOf("--root") + 1], web);
+    assert.equal(argv[argv.indexOf("--config") + 1], join(caseDefinition.directory, "vitest.config.mjs"));
+    assert.ok(argv.includes(join(caseDefinition.directory, "acceptance/composer.test.tsx")));
   }
 });
 

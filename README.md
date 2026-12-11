@@ -216,7 +216,7 @@ results/attempt-001/
 | 准备代码 | 从固定样本内容建独立 clone，安装锁定依赖，执行 `repository.prepare` / `repository.run` 并核对预期结果 |
 | 执行任务 | 每次尝试启动独立 Harness 进程（独立数据库、loopback 端口），`select-workspace` 绑定本次工作副本，`runs:stream` 发起任务 |
 | 停止与留证 | 关闭本次服务，保存诊断、完整工作副本、变更清单（含未跟踪文件）与 diff |
-| 验收 | 复制产物到验收副本，安装依赖，用评测仓库锁定的 Vitest 执行题目声明的测试，再执行约束命令 |
+| 验收 | 复制产物到验收副本，安装依赖，用 Vitest 执行题目声明的测试，再执行约束命令 |
 | 返回 | 结果写进 `result.json`，通过 Provider metadata 交给 Promptfoo 断言映射 |
 
 `timeoutSeconds` 只约束 Run 阶段；准备、评分、清理各有自己的上限。Run 超出预算时先取消、
@@ -228,8 +228,7 @@ results/attempt-001/
 - `case.json` 的 `acceptance.checks[]` 每个检查项显式列出 `FAIL_TO_PASS`（改前失败、改后必须通过）
   与 `PASS_TO_PASS`（改前通过、改后必须继续通过）的完整测试名，`testFiles` 是题目目录下的测试文件。
   一个测试只属于一个检查项，两类清单不重叠。报告必须与整道题的清单一致；多出未声明测试、缺少声明测试或测试被跳过均记为验收错误，不得判为通过。
-- 判分只执行评测仓库锁定的 Vitest 与自带配置，不读产物里的 `package.json` scripts 或
-  `vitest.config.ts`；测试通过 `order-service-src` 别名加载验收副本里的代码。
+- 默认由评测仓库的 Vitest 运行验收。题目可用 `acceptance.vitestWorkspace` 指定验收副本里的包目录，并在题目目录提供 `vitest.config.mjs`。例如 `expand-input` 指定 `web`，使用 Westie 安装的 Vitest 和前端依赖运行题目自带的用例。
 - 单个检查项分数是“通过的声明测试数 / 声明测试数”，0～1；整题通过要求全部检查项 `passed`。
 - 整次结果按 `error > failed > passed` 归类。评分器、测试基础设施或执行链路故障是 `error`。
 - 除了题目测试，题目还可以声明 `acceptance.constraints[]`：一条命令加一个退出码规则，结果是 0 或 1。
