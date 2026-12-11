@@ -63,7 +63,7 @@ npm run test:acceptance-selfcheck -- expand-input
 npm run eval -- --config promptfooconfig.yaml --filter-pattern '^expand-input$' --no-cache --max-concurrency 1
 ```
 
-重复抽样时可追加 `--repeat 5`。在 `results/attempt-NNN/result.json` 查看各检查项，在 `artifacts/vitest-report.json` 查看具体断言。展开、收起和原有交互均通过、仅图标约定失败时，即复现了历史案例中“完成了功能但遗漏了计划细节”的表现。准备失败、模型运行中断和功能未完成应分别记录。
+重复抽样时可追加 `--repeat 5`。在 `results/attempt-NNN/result.json` 查看各检查项，在 `artifacts/vitest-report.json` 查看具体断言。验收覆盖展开与收起、展开后的发送操作，以及两个状态下的 Lucide 图标。Agent 提交的组件测试必须在新实现上通过，并且至少有一条用例能在换回原组件后失败。仅图标项失败时，即复现了历史首版的遗漏。
 
 ## 跨会话记忆题（cross-session-memory）
 

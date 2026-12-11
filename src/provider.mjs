@@ -10,6 +10,8 @@ import { loadLocalConfig, loadProfile } from "./local-config.mjs";
 import { evalPath, repoRelative } from "./paths.mjs";
 import { caseHashOf, gitCommit } from "./preflight.mjs";
 import { selectScenario } from "./scenarios/index.mjs";
+import { createAttemptResult, failAttempt, finishAttempt } from "./scenarios/scenario-support.mjs";
+import { toEvaluation } from "./result.mjs";
 
 /** Promptfoo 通过 vars.caseId / vars.profile 选择题目对应的评测场景。 */
 export default class HarnessProvider {
@@ -45,13 +47,14 @@ export default class HarnessProvider {
       };
     } catch (error) {
       // 意外异常也要留下证据目录，然后以 Provider error 返回。
-      await writeJsonFile(join(attempt.directory, "artifacts", "provider-error.json"), {
+      const errorPath = join(attempt.directory, "artifacts", "provider-error.json");
+      await writeJsonFile(errorPath, {
         message: error instanceof Error ? error.message : String(error),
         stack: error instanceof Error ? error.stack : null,
       });
       return {
         error: `评测执行异常：${error instanceof Error ? error.message : String(error)}`,
-        metadata: { attempt: attempt.attemptId, resultPath: repoRelative(attempt.resultPath) },
+        metadata: { attempt: attempt.attemptId, errorPath: repoRelative(errorPath) },
       };
     }
   }
@@ -109,6 +112,7 @@ export async function executeAttempt({
   grader = gradeAttempt,
   memoryHooks = {},
 }) {
+  const startedAt = Date.now();
   const artifactsDirectory = join(directory, "artifacts");
   const attemptFile = join(directory, "attempt.json");
   const resultFile = join(directory, "evidence.json");
@@ -117,7 +121,12 @@ export async function executeAttempt({
   const harnessCheckout = localConfig.harnessCheckout ?? "";
   const harnessCommit = harnessCheckout === "" ? null : await gitCommit(harnessCheckout);
   const evalCommit = await gitCommit(evalPath());
-  ({ caseDefinition, localConfig } = await prepareCaseSamples({ caseDefinition, localConfig, directory, evalCommit }));
+  let preparationError;
+  try {
+    ({ caseDefinition, localConfig } = await prepareCaseSamples({ caseDefinition, localConfig, directory, evalCommit }));
+  } catch (error) {
+    preparationError = error;
+  }
   const fingerprint = await buildFingerprint({
     evalCommit,
     caseDefinition,
@@ -139,28 +148,30 @@ export async function executeAttempt({
   });
   await writeJsonFile(attemptFile, manifest);
 
-  // 注入参数一次性都传下去：standard 场景用 harnessStarter/harnessRun/grader，
-  // memory 场景用 hooks，各自只取自己认识的字段。
-  const persistence = await scenario.run({
-    attemptId,
-    directory,
-    artifactsDirectory,
-    caseDefinition,
-    profile,
-    localConfig,
-    options,
-    abortSignal,
-    fingerprint,
-    harnessStarter,
-    harnessRun,
-    grader,
-    hooks: memoryHooks,
-  });
-  try {
-    await writeJsonFile(resultFile, persistence.evaluation);
-    await writeJsonFile(resultPath, persistence.result);
-  } catch {
-    // 证据落盘失败时仍然返回内存中的判定；provider-error.json 会记录原因。
+  let persistence;
+  if (preparationError !== undefined) {
+    const result = createAttemptResult({ caseDefinition, attemptId, fingerprint });
+    failAttempt(result, preparationError);
+    finishAttempt(result, startedAt);
+    persistence = { result, evaluation: toEvaluation(result) };
+  } else {
+    persistence = await scenario.run({
+      attemptId,
+      directory,
+      artifactsDirectory,
+      caseDefinition,
+      profile,
+      localConfig,
+      options,
+      abortSignal,
+      fingerprint,
+      harnessStarter,
+      harnessRun,
+      grader,
+      hooks: memoryHooks,
+    });
   }
+  await writeJsonFile(resultFile, persistence.evaluation);
+  await writeJsonFile(resultPath, persistence.result);
   return { persistence, resultFile };
 }

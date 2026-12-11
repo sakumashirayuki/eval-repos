@@ -5,15 +5,18 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { ConversationComposer } from "sample-root/web/src/components/ConversationComposer";
 
-// 给库实际渲染的 SVG 加标记，以便区分图标与手写字符。
+// 命名导出、别名和 icons 集合共享同一组 Lucide 组件。
 vi.mock("lucide-react", async (importOriginal) => {
-  const icons = await importOriginal<typeof import("lucide-react")>();
-  return Object.fromEntries(Object.entries(icons).map(([name, value]) => {
-    if (!/^[A-Z]/.test(name)) return [name, value];
-    const Icon = value as typeof icons.Maximize2;
-    return [name, (props: React.ComponentProps<typeof Icon>) =>
-      <Icon {...props} data-plan-icon="lucide" />];
-  }));
+  const library = await importOriginal<typeof import("lucide-react")>();
+  const marked = new Map<unknown, unknown>();
+  for (const Icon of Object.values(library.icons)) {
+    marked.set(Icon, (props: React.ComponentProps<typeof Icon>) =>
+      <Icon {...props} data-plan-icon="lucide" />);
+  }
+  function markExports(exports: Record<string, unknown>) {
+    return Object.fromEntries(Object.entries(exports).map(([name, value]) => [name, marked.get(value) ?? value]));
+  }
+  return { ...markExports(library), icons: markExports(library.icons) };
 });
 
 type ComposerProps = Parameters<typeof ConversationComposer>[0];
@@ -108,6 +111,23 @@ describe("expand-interaction", () => {
 
     expect(screen.getByRole("button", { name: "发送" }).hasAttribute("disabled"))
       .toBe(false);
+  });
+
+  it("keeps sending available after expanding when input is non-empty", () => {
+    const onSubmit = vi.fn();
+    renderStatefulComposer({ onSubmit });
+
+    fireEvent.click(screen.getByRole("button", { name: /展开/ }));
+    expect(screen.getByRole("button", { name: "发送" }).hasAttribute("disabled"))
+      .toBe(true);
+
+    fireEvent.change(screen.getByLabelText("开始对话"), {
+      target: { value: "继续分析" },
+    });
+    expect(screen.getByRole("button", { name: "发送" }).hasAttribute("disabled"))
+      .toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "发送" }));
+    expect(onSubmit).toHaveBeenCalledTimes(1);
   });
 
   it("does not submit the form when toggling", () => {

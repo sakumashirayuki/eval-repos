@@ -39,7 +39,12 @@ export async function gradeAttempt({
   const execution = await runner(vitest.argv, {
     // 测试从题目目录加载，工作目录指向验收副本，测试才能按常规方式找到产物。
     cwd: acceptanceWorkspacePath,
-    env: { ...env, CURRENT_WORKING_DIRECTORY: acceptanceWorkspacePath },
+    env: {
+      ...env,
+      CURRENT_WORKING_DIRECTORY: acceptanceWorkspacePath,
+      EVAL_BASE_REPOSITORY: repositoryPath,
+      EVAL_BASE_COMMIT: caseDefinition.repository?.baseCommit,
+    },
     timeoutMs: caseDefinition.limits.gradingTimeoutSeconds * 1000,
   });
   await writeJsonFile(join(artifactsDirectory, "acceptance.log"), {

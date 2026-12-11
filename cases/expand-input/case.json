@@ -64,7 +64,8 @@
         "FAIL_TO_PASS": [
           "expand-interaction starts collapsed with two rows",
           "expand-interaction expands to eight rows and collapses back",
-          "expand-interaction does not submit the form when toggling"
+          "expand-interaction does not submit the form when toggling",
+          "expand-interaction keeps sending available after expanding when input is non-empty"
         ],
         "PASS_TO_PASS": [
           "expand-interaction keeps the send button disabled while the input is empty"
@@ -77,6 +78,16 @@
         ],
         "FAIL_TO_PASS": [
           "plan-icon renders a lucide icon in both toggle states"
+        ],
+        "PASS_TO_PASS": []
+      },
+      {
+        "id": "submitted-tests",
+        "testFiles": [
+          "acceptance/submitted.test.ts"
+        ],
+        "FAIL_TO_PASS": [
+          "submitted tests pass on the implementation and detect the original component"
         ],
         "PASS_TO_PASS": []
       }
