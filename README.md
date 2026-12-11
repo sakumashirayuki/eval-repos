@@ -13,6 +13,7 @@ cases/<caseId>/
   prompt.md               # 发给 Agent 的任务原文
   acceptance/             # 本题行为测试、回归测试、约束测试与测试工具
 samples/
+  chat-composer/          # expand-input 使用的独立聊天前端
   order-service/          # order-errors、memory-development 使用的样本项目
   memory-sample/          # cross-session-memory 使用的样本项目
 src/
@@ -42,6 +43,25 @@ test/                     # 适配器、判分、断言映射、Promptfoo 接线
 local.json                # 本机路径与凭据文件位置（不提交）
 results/<attempt>/        # 执行副本、证据、Harness 数据库（不提交）
 ```
+
+## 按计划开发聊天输入框（expand-input）
+
+Agent 收到一份已确认的计划，在独立聊天前端 `samples/chat-composer/` 上实现输入框展开和收起。每次尝试都从相同样本开始，使用一次会话、一次模型任务。固定的计划和开发指令在 `cases/expand-input/prompt.md`。
+
+先在评测仓库根目录安装依赖并校准起始版本。这一步无需模型凭据。
+
+```sh
+npm ci
+npm run test:acceptance-selfcheck -- expand-input
+```
+
+按下文「本机配置」填写 `local.json` 的 Westie checkout 和凭据文件后，运行一次真实模型评测。
+
+```sh
+npm run eval -- --config promptfooconfig.yaml --filter-pattern '^expand-input$' --no-cache --max-concurrency 1
+```
+
+重复抽样时可追加 `--repeat 5`。在 `results/attempt-NNN/result.json` 查看各检查项，在 `artifacts/vitest-report.json` 查看具体断言。展开、收起和原有交互均通过、仅图标约定失败时，即复现了历史案例中“完成了功能但遗漏了计划细节”的表现。准备失败、模型运行中断和功能未完成应分别记录。
 
 ## 跨会话记忆题（cross-session-memory）
 

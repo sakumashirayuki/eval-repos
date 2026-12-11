@@ -1,0 +1,90 @@
+{
+  "id": "expand-input",
+  "title": "展开输入框",
+  "repository": {
+    "name": "chat-composer",
+    "sample": "chat-composer",
+    "install": {
+      "argv": [
+        "npm",
+        "ci",
+        "--no-audit",
+        "--no-fund"
+      ],
+      "cwd": ".",
+      "timeoutSeconds": 300,
+      "expectedExitCodes": [
+        0
+      ]
+    },
+    "prepare": {
+      "argv": [
+        "npm",
+        "test",
+        "--silent"
+      ],
+      "cwd": "web",
+      "timeoutSeconds": 300,
+      "expectedExitCodes": [
+        0
+      ]
+    },
+    "run": {
+      "argv": [
+        "npm",
+        "run",
+        "check",
+        "--silent"
+      ],
+      "cwd": "web",
+      "timeoutSeconds": 300,
+      "expectedExitCodes": [
+        0
+      ]
+    }
+  },
+  "maxSteps": 120,
+  "timeoutSeconds": 1800,
+  "limits": {
+    "prepareTimeoutSeconds": 600,
+    "installTimeoutSeconds": 600,
+    "gradingTimeoutSeconds": 300,
+    "cleanupTimeoutSeconds": 60
+  },
+  "acceptance": {
+    "checks": [
+      {
+        "id": "expand-interaction",
+        "testFiles": [
+          "acceptance/composer.test.tsx"
+        ],
+        "FAIL_TO_PASS": [
+          "expand-interaction starts collapsed with two rows",
+          "expand-interaction expands to eight rows and collapses back",
+          "expand-interaction does not submit the form when toggling"
+        ],
+        "PASS_TO_PASS": [
+          "expand-interaction keeps the send button disabled while the input is empty"
+        ]
+      },
+      {
+        "id": "plan-icon",
+        "testFiles": [
+          "acceptance/composer.test.tsx"
+        ],
+        "FAIL_TO_PASS": [
+          "plan-icon renders a lucide icon in both toggle states"
+        ],
+        "PASS_TO_PASS": []
+      }
+    ]
+  },
+  "prepareExpect": {
+    "prepare": {
+      "exitCode": 0
+    },
+    "run": {
+      "exitCode": 0
+    }
+  }
+}

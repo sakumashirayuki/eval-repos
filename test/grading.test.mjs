@@ -148,6 +148,28 @@ test("vitest invocation pins the eval repository runner and the acceptance alias
   }
 });
 
+test("vitest invocation supports React TSX acceptance cases", async () => {
+  const attemptDirectory = await mkdtemp(join(tmpdir(), "vitest-react-invocation-"));
+  try {
+    await prepareVitestRun({
+      caseDefinition: {
+        directory: "/eval/cases/expand-input",
+        checks: [{ testFiles: ["acceptance/ConversationComposer.test.tsx"] }],
+      },
+      acceptanceWorkspacePath: attemptDirectory,
+      artifactsDirectory: join(attemptDirectory, "artifacts"),
+    });
+    const config = await readFile(join(attemptDirectory, ".eval-vitest.config.mjs"), "utf8");
+    assert.match(config, /include: \["\*\*\/\*\.test\.\{ts,tsx\}"\]/);
+    assert.match(config, /environment: "node"/);
+    assert.match(config, /jsx: "automatic"/);
+    assert.match(config, /sample-root/);
+    assert.match(config, /dedupe: \["react", "react-dom", "lucide-react"\]/);
+  } finally {
+    await rm(attemptDirectory, { recursive: true, force: true });
+  }
+});
+
 test("gradeAttempt records evidence and runs constraints once", async () => {
   const attemptDirectory = await mkdtemp(join(tmpdir(), "grade-attempt-"));
   try {

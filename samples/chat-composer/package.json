@@ -1,0 +1,15 @@
+{
+  "name": "chat-composer-sample",
+  "version": "1.0.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "workspaces": [
+    "web"
+  ],
+  "scripts": {
+    "test": "npm --prefix web test",
+    "check": "npm --prefix web run check",
+    "build": "npm --prefix web run build"
+  }
+}
