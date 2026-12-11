@@ -1,7 +1,7 @@
 # 本地 Agent 评测仓库
 
 用 Promptfoo 调度，调用本机 Harness 跑评测题，业务验收由仓库内固定的测试和共用判分程序完成。
-题目、适配器、判分程序、验收测试和被评测的样本项目都在这个仓库里。
+题目、适配器、判分程序和验收测试都在这个仓库里，题目可以使用内置样本或指定 Git 仓库的固定提交。
 
 ## 目录
 
@@ -42,6 +42,27 @@ test/                     # 适配器、判分、断言映射、Promptfoo 接线
 local.json                # 本机路径与凭据文件位置（不提交）
 results/<attempt>/        # 执行副本、证据、Harness 数据库（不提交）
 ```
+
+## 按计划开发聊天输入框（expand-input）
+
+Agent 收到一份已确认的计划，在 Westie 的历史提交 `b759cca` 上实现输入框展开和收起。每次尝试都从相同样本开始，使用一次会话、一次模型任务。固定的计划和开发指令在 `cases/expand-input/prompt.md`。
+
+题目的 `repository.url` 和 `repository.baseCommit` 指定 Agent 工作目录的起点。执行 Agent 的版本取自本机 `harnessCheckout`；两者的提交分别记在结果指纹的 `baseCommit` 和 `harnessCommit`。
+
+先在评测仓库根目录安装依赖并校准起始版本。这一步无需模型凭据。
+
+```sh
+npm ci
+npm run test:acceptance-selfcheck -- expand-input
+```
+
+按下文「本机配置」填写 `local.json` 的 Westie checkout 和凭据文件后，运行一次真实模型评测。
+
+```sh
+npm run eval -- --config promptfooconfig.yaml --filter-pattern '^expand-input$' --no-cache --max-concurrency 1
+```
+
+重复抽样时可追加 `--repeat 5`。在 `results/attempt-NNN/result.json` 查看各检查项，在 `artifacts/vitest-report.json` 查看具体断言。验收覆盖展开与收起、展开后的发送操作，以及两个状态下的 Lucide 图标。Agent 提交的组件测试必须在新实现上通过，并且至少有一条用例能在换回原组件后失败。仅图标项失败时，即复现了历史首版的遗漏。
 
 ## 跨会话记忆题（cross-session-memory）
 
@@ -106,7 +127,9 @@ npm run eval -- --config promptfooconfig.yaml --filter-pattern memory-developmen
 
 ## 样本来源
 
-样本项目已经提交在评测仓库的 `samples/` 目录中。只需克隆评测仓库和 Westie：
+题目通过 `sample` 选择 `samples/` 中的内置项目，或通过 `url` 和完整的 `baseCommit` 指定 Git 仓库。运行远程仓库题目时，评测器自动获取指定版本。
+
+本机运行环境需要评测仓库和作为 Harness 的 Westie checkout：
 
 ```sh
 git clone https://github.com/sakumashirayuki/westie.git
@@ -115,12 +138,12 @@ git clone https://github.com/sakumashirayuki/eval-repos.git
 
 1. 在 Westie checkout 中运行 `npm ci`。回到评测仓库运行 `npm ci`。
 2. 复制 `local.example.json` 为 `local.json`，填写 Westie 路径和凭据文件。
-   评测器会从当前评测仓库提交中的 `samples/` 子目录准备独立 Git 工作副本，
+   评测器根据题目声明的来源准备独立 Git 工作副本，
    同一仓库的记忆会话使用 linked worktree。
 3. 运行 `npm run test:acceptance-selfcheck` 校验 `order-errors` 的基线。这一步只需评测仓库及其 npm 依赖。
    它会从内置样本准备固定副本、安装依赖并判分，核对每个 `FAIL_TO_PASS` 在起始版本失败、
    每个 `PASS_TO_PASS` 在起始版本通过。
-4. 配置模型凭据后运行评测。内置样本和题目随评测仓库版本一起固定。
+4. 配置模型凭据后运行评测。内置样本随评测仓库版本固定，远程样本由题目指定的提交固定。
 
 ## 本机配置
 
@@ -193,7 +216,7 @@ results/attempt-001/
 | 准备代码 | 从固定样本内容建独立 clone，安装锁定依赖，执行 `repository.prepare` / `repository.run` 并核对预期结果 |
 | 执行任务 | 每次尝试启动独立 Harness 进程（独立数据库、loopback 端口），`select-workspace` 绑定本次工作副本，`runs:stream` 发起任务 |
 | 停止与留证 | 关闭本次服务，保存诊断、完整工作副本、变更清单（含未跟踪文件）与 diff |
-| 验收 | 复制产物到验收副本，安装依赖，用评测仓库锁定的 Vitest 执行题目声明的测试，再执行约束命令 |
+| 验收 | 复制产物到验收副本，安装依赖，用 Vitest 执行题目声明的测试，再执行约束命令 |
 | 返回 | 结果写进 `result.json`，通过 Provider metadata 交给 Promptfoo 断言映射 |
 
 `timeoutSeconds` 只约束 Run 阶段；准备、评分、清理各有自己的上限。Run 超出预算时先取消、
@@ -205,8 +228,7 @@ results/attempt-001/
 - `case.json` 的 `acceptance.checks[]` 每个检查项显式列出 `FAIL_TO_PASS`（改前失败、改后必须通过）
   与 `PASS_TO_PASS`（改前通过、改后必须继续通过）的完整测试名，`testFiles` 是题目目录下的测试文件。
   一个测试只属于一个检查项，两类清单不重叠。报告必须与整道题的清单一致；多出未声明测试、缺少声明测试或测试被跳过均记为验收错误，不得判为通过。
-- 判分只执行评测仓库锁定的 Vitest 与自带配置，不读产物里的 `package.json` scripts 或
-  `vitest.config.ts`；测试通过 `order-service-src` 别名加载验收副本里的代码。
+- 默认由评测仓库的 Vitest 运行验收。题目可用 `acceptance.vitestWorkspace` 指定验收副本里的包目录，并在题目目录提供 `vitest.config.mjs`。例如 `expand-input` 指定 `web`，使用 Westie 安装的 Vitest 和前端依赖运行题目自带的用例。
 - 单个检查项分数是“通过的声明测试数 / 声明测试数”，0～1；整题通过要求全部检查项 `passed`。
 - 整次结果按 `error > failed > passed` 归类。评分器、测试基础设施或执行链路故障是 `error`。
 - 除了题目测试，题目还可以声明 `acceptance.constraints[]`：一条命令加一个退出码规则，结果是 0 或 1。

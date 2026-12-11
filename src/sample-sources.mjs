@@ -1,11 +1,28 @@
 import { execFile } from "node:child_process";
-import { mkdir } from "node:fs/promises";
+import { mkdir, mkdtemp } from "node:fs/promises";
 import { join } from "node:path";
 import { promisify } from "node:util";
 
 import { EVAL_ROOT } from "./paths.mjs";
 
 const execute = promisify(execFile);
+
+async function createRemoteBaseline({ url, baseCommit }, directory) {
+  const parent = join(directory, "sample-baselines");
+  await mkdir(parent, { recursive: true });
+  const path = await mkdtemp(join(parent, "git-"));
+  const options = { cwd: path };
+  await execute("git", ["init", "--quiet", "--initial-branch=main"], options);
+  await execute("git", ["fetch", "--quiet", "--no-tags", "--depth=1", "--", url, baseCommit], {
+    ...options,
+    timeout: 120_000,
+    env: { ...process.env, GIT_TERMINAL_PROMPT: "0" },
+  });
+  await execute("git", ["reset", "--quiet", "--hard", "FETCH_HEAD"], options);
+  const { stdout } = await execute("git", ["rev-parse", "HEAD"], options);
+  if (stdout.trim() !== baseCommit) throw new Error(`Expected ${baseCommit} from ${url}, got ${stdout.trim()}`);
+  return path;
+}
 
 /** 从评测提交中取出样本子树，创建仅含样本文件的独立根提交。 */
 async function createSampleBaseline(sample, directory, evalCommit) {
@@ -29,11 +46,15 @@ async function createSampleBaseline(sample, directory, evalCommit) {
   return { path, baseCommit };
 }
 
-/** 为内置题解析运行时样本路径和基线；多个记忆角色可使用同一份基线。 */
+/** 根据题目指定的来源准备基线仓库，供工作区克隆和验收使用。 */
 export async function prepareCaseSamples({ caseDefinition, localConfig, directory, evalCommit = "HEAD" }) {
   const paths = { ...localConfig.repositories };
   const samples = new Map();
   async function resolveRepository(name, repository) {
+    if (repository.url !== undefined) {
+      paths[name] = await createRemoteBaseline(repository, directory);
+      return repository;
+    }
     if (repository.sample === undefined) return repository;
     if (!samples.has(repository.sample)) {
       const baseline = await createSampleBaseline(repository.sample, directory, evalCommit);
