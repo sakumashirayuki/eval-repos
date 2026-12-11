@@ -22,12 +22,26 @@ export class InvalidConfigError extends Error {
 
 export function validateSampleSource(repository, label, fail) {
   if (repository?.sample !== undefined) {
-    if (repository.baseCommit !== undefined) fail(`${label} must specify only one of sample and baseCommit`);
+    if (repository.url !== undefined || repository.baseCommit !== undefined) fail(`${label} must specify only one of sample or url/baseCommit`);
     if (typeof repository.sample !== "string" || !ID_PATTERN.test(repository.sample)) {
       fail(`${label}.sample must be a sample directory name`);
     }
-  } else if (typeof repository?.baseCommit !== "string" || !COMMIT_PATTERN.test(repository.baseCommit)) {
-    fail(`${label}.baseCommit must be a full 40-character commit hash when sample is omitted`);
+  } else {
+    if (typeof repository?.baseCommit !== "string" || !COMMIT_PATTERN.test(repository.baseCommit)) {
+      fail(`${label}.baseCommit must be a full 40-character commit hash`);
+    }
+    if (repository?.url !== undefined && typeof repository.url !== "string") {
+      fail(`${label}.url must be an HTTPS Git URL`);
+    } else if (typeof repository?.url === "string") {
+      try {
+        const parsed = new URL(repository.url);
+        if (!repository.url.startsWith("https://") || parsed.protocol !== "https:" || parsed.username || parsed.password || parsed.search || parsed.hash) {
+          fail(`${label}.url must be an HTTPS Git URL without credentials or query parameters`);
+        }
+      } catch {
+        fail(`${label}.url must be an HTTPS Git URL`);
+      }
+    }
   }
 }
 

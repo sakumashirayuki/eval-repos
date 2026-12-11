@@ -2,12 +2,15 @@
   "id": "expand-input",
   "title": "展开输入框",
   "repository": {
-    "name": "chat-composer",
-    "sample": "chat-composer",
+    "name": "westie",
+    "url": "https://github.com/sakumashirayuki/westie.git",
+    "baseCommit": "b759ccaaa18c5c67bed16b8293a86197a45c9242",
     "install": {
       "argv": [
         "npm",
         "ci",
+        "--workspace",
+        "web",
         "--no-audit",
         "--no-fund"
       ],

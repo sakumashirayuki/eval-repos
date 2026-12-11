@@ -1,6 +1,6 @@
 import { join } from "node:path";
 
-import { prepareCaseSamples } from "./bundled-samples.mjs";
+import { prepareCaseSamples } from "./sample-sources.mjs";
 import { buildFingerprint } from "./fingerprint.mjs";
 import { pathExists, writeJsonFile } from "./files.mjs";
 import { gradeAttempt } from "./grading.mjs";

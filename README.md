@@ -1,7 +1,7 @@
 # 本地 Agent 评测仓库
 
 用 Promptfoo 调度，调用本机 Harness 跑评测题，业务验收由仓库内固定的测试和共用判分程序完成。
-题目、适配器、判分程序、验收测试和被评测的样本项目都在这个仓库里。
+题目、适配器、判分程序和验收测试都在这个仓库里，题目可以使用内置样本或指定 Git 仓库的固定提交。
 
 ## 目录
 
@@ -13,7 +13,7 @@ cases/<caseId>/
   prompt.md               # 发给 Agent 的任务原文
   acceptance/             # 本题行为测试、回归测试、约束测试与测试工具
 samples/
-  chat-composer/          # expand-input 使用的独立聊天前端
+  chat-composer/          # 可单独运行的小型聊天前端
   order-service/          # order-errors、memory-development 使用的样本项目
   memory-sample/          # cross-session-memory 使用的样本项目
 src/
@@ -46,7 +46,9 @@ results/<attempt>/        # 执行副本、证据、Harness 数据库（不提�
 
 ## 按计划开发聊天输入框（expand-input）
 
-Agent 收到一份已确认的计划，在独立聊天前端 `samples/chat-composer/` 上实现输入框展开和收起。每次尝试都从相同样本开始，使用一次会话、一次模型任务。固定的计划和开发指令在 `cases/expand-input/prompt.md`。
+Agent 收到一份已确认的计划，在 Westie 的历史提交 `b759cca` 上实现输入框展开和收起。每次尝试都从相同样本开始，使用一次会话、一次模型任务。固定的计划和开发指令在 `cases/expand-input/prompt.md`。
+
+题目的 `repository.url` 和 `repository.baseCommit` 指定 Agent 工作目录的起点。执行 Agent 的版本取自本机 `harnessCheckout`；两者的提交分别记在结果指纹的 `baseCommit` 和 `harnessCommit`。
 
 先在评测仓库根目录安装依赖并校准起始版本。这一步无需模型凭据。
 
@@ -126,7 +128,9 @@ npm run eval -- --config promptfooconfig.yaml --filter-pattern memory-developmen
 
 ## 样本来源
 
-样本项目已经提交在评测仓库的 `samples/` 目录中。只需克隆评测仓库和 Westie：
+题目通过 `sample` 选择 `samples/` 中的内置项目，或通过 `url` 和完整的 `baseCommit` 指定 Git 仓库。运行远程仓库题目时，评测器自动获取指定版本。
+
+本机运行环境需要评测仓库和作为 Harness 的 Westie checkout：
 
 ```sh
 git clone https://github.com/sakumashirayuki/westie.git
@@ -135,12 +139,12 @@ git clone https://github.com/sakumashirayuki/eval-repos.git
 
 1. 在 Westie checkout 中运行 `npm ci`。回到评测仓库运行 `npm ci`。
 2. 复制 `local.example.json` 为 `local.json`，填写 Westie 路径和凭据文件。
-   评测器会从当前评测仓库提交中的 `samples/` 子目录准备独立 Git 工作副本，
+   评测器根据题目声明的来源准备独立 Git 工作副本，
    同一仓库的记忆会话使用 linked worktree。
 3. 运行 `npm run test:acceptance-selfcheck` 校验 `order-errors` 的基线。这一步只需评测仓库及其 npm 依赖。
    它会从内置样本准备固定副本、安装依赖并判分，核对每个 `FAIL_TO_PASS` 在起始版本失败、
    每个 `PASS_TO_PASS` 在起始版本通过。
-4. 配置模型凭据后运行评测。内置样本和题目随评测仓库版本一起固定。
+4. 配置模型凭据后运行评测。内置样本随评测仓库版本固定，远程样本由题目指定的提交固定。
 
 ## 本机配置
 

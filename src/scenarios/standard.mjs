@@ -80,7 +80,9 @@ export const standardScenario = {
     return {
       repository: {
         name: repository.name,
-        ...(repository.sample === undefined ? { baseCommit: repository.baseCommit } : { sample: repository.sample }),
+        ...(repository.sample === undefined
+          ? { url: repository.url, baseCommit: repository.baseCommit }
+          : { sample: repository.sample }),
         prepare: normalizeCommand(repository.prepare),
         install: normalizeCommand(repository.install),
         run: normalizeCommand(repository.run),
@@ -269,11 +271,7 @@ async function runStandardAttempt({
       await createAcceptanceWorkspace(workspacePath, acceptanceWorkspacePath);
       await installDependencies({
         workspacePath: acceptanceWorkspacePath,
-        installCommand: {
-          argv: ["npm", "install", "--no-audit", "--no-fund"],
-          cwd: ".",
-          expectedExitCodes: [0],
-        },
+        installCommand: caseDefinition.repository.install,
         env,
         timeoutMs: caseDefinition.limits.installTimeoutSeconds * 1000,
       });
