@@ -180,7 +180,7 @@ export async function collectArtifacts(workspacePath) {
 
 /**
  * 把产物复制成验收副本：不带 .git 与 node_modules，其余（含未跟踪文件）原样复制。
- * Agent 自己的测试与脚本会一起复制过去，但判分不使用它们。
+ * 题目的验收用例可以在副本中运行 Agent 提交的测试。
  */
 export async function createAcceptanceWorkspace(workspacePath, targetPath) {
   await copyDirectory(

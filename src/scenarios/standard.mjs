@@ -9,6 +9,7 @@ import { join } from "node:path";
 
 import { anySignal, workspaceEnv } from "../attempt-env.mjs";
 import {
+  isRelativePath,
   validateSampleSource,
   validateChecks,
   validateCommand,
@@ -69,6 +70,10 @@ export const standardScenario = {
     if (!Number.isSafeInteger(definition?.maxSteps) || definition.maxSteps <= 0) {
       fail("maxSteps must be a positive integer");
     }
+    const workspace = definition?.acceptance?.vitestWorkspace;
+    if (workspace !== undefined && (!workspace || !isRelativePath(workspace))) {
+      fail("acceptance.vitestWorkspace must be a relative directory inside the workspace");
+    }
     validateChecks(definition?.acceptance?.checks, "acceptance.checks", fail);
     validateConstraints(definition?.acceptance?.constraints, fail);
   },
@@ -80,12 +85,15 @@ export const standardScenario = {
     return {
       repository: {
         name: repository.name,
-        ...(repository.sample === undefined ? { baseCommit: repository.baseCommit } : { sample: repository.sample }),
+        ...(repository.sample === undefined
+          ? { url: repository.url, baseCommit: repository.baseCommit }
+          : { sample: repository.sample }),
         prepare: normalizeCommand(repository.prepare),
         install: normalizeCommand(repository.install),
         run: normalizeCommand(repository.run),
       },
       maxSteps: definition.maxSteps,
+      vitestWorkspace: definition.acceptance.vitestWorkspace,
       checks: checks.map((check) => ({
         id: check.id,
         testFiles: check.testFiles,
@@ -269,11 +277,7 @@ async function runStandardAttempt({
       await createAcceptanceWorkspace(workspacePath, acceptanceWorkspacePath);
       await installDependencies({
         workspacePath: acceptanceWorkspacePath,
-        installCommand: {
-          argv: ["npm", "install", "--no-audit", "--no-fund"],
-          cwd: ".",
-          expectedExitCodes: [0],
-        },
+        installCommand: caseDefinition.repository.install,
         env,
         timeoutMs: caseDefinition.limits.installTimeoutSeconds * 1000,
       });

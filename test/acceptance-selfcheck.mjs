@@ -11,7 +11,7 @@ import { join } from "node:path";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 
-import { prepareCaseSamples } from "../src/bundled-samples.mjs";
+import { prepareCaseSamples } from "../src/sample-sources.mjs";
 import { loadCase } from "../src/case.mjs";
 import { runCommand } from "../src/exec.mjs";
 import { gradeAttempt, collectTestOutcomes } from "../src/grading.mjs";
@@ -79,8 +79,9 @@ for (const definition of cases) {
 
     // 起始版本本身就是“产物”：复制成验收副本并安装依赖后判分。
     await createAcceptanceWorkspace(workspacePath, acceptanceWorkspacePath);
-    await runCommand(["npm", "install", "--no-audit", "--no-fund"], {
-      cwd: acceptanceWorkspacePath,
+    await installDependencies({
+      workspacePath: acceptanceWorkspacePath,
+      installCommand: caseDefinition.repository.install,
       env,
       timeoutMs: caseDefinition.limits.installTimeoutSeconds * 1000,
     });

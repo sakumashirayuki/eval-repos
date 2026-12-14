@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import test from "node:test";
 
 import { loadCase } from "../src/case.mjs";
-import { prepareCaseSamples } from "../src/bundled-samples.mjs";
+import { prepareCaseSamples } from "../src/sample-sources.mjs";
 import { prepareMemoryEnvironment } from "../src/memory-flow.mjs";
 import { createWorkspace } from "../src/workspace.mjs";
 import { runCommand } from "../src/exec.mjs";
