@@ -111,15 +111,16 @@ export async function executeAttempt({
   harnessRun = runConversation,
   grader = gradeAttempt,
   memoryHooks = {},
+  comparison,
 }) {
   const startedAt = Date.now();
   const artifactsDirectory = join(directory, "artifacts");
   const attemptFile = join(directory, "attempt.json");
   const resultFile = join(directory, "evidence.json");
   const caseHash = await caseHashOf(caseDefinition.directory);
-  // 两种场景都复用 local.json 的本机 Harness checkout；未配置时留空（预检会报错）。
-  const harnessCheckout = localConfig.harnessCheckout ?? "";
-  const harnessCommit = harnessCheckout === "" ? null : await gitCommit(harnessCheckout);
+  const external = comparison && comparison.harness !== "westie";
+  const harnessCheckout = external ? null : localConfig.harnessCheckout ?? "";
+  const harnessCommit = !harnessCheckout ? null : await gitCommit(harnessCheckout);
   const evalCommit = await gitCommit(evalPath());
   let preparationError;
   try {
@@ -139,6 +140,15 @@ export async function executeAttempt({
   });
 
   const scenario = selectScenario(caseDefinition.definition);
+  if (comparison) {
+    if (scenario.id !== "standard") throw new Error("Harness comparison requires a standard case");
+    fingerprint.harness = comparison.harness;
+    fingerprint.harnessVersion = comparison.version ?? harnessCommit;
+    fingerprint.modelSource = comparison.fetchImpl ? "mock" : "api.deepseek.com";
+    fingerprint.deepseekPricePerMillion = comparison.fetchImpl ? null : localConfig.deepseekPricePerMillion ?? null;
+    fingerprint.isolatedHome = true;
+    fingerprint.skillInventoryDigest = null;
+  }
   const manifest = await scenario.buildManifest({
     attemptId,
     caseDefinition,
@@ -169,6 +179,7 @@ export async function executeAttempt({
       harnessRun,
       grader,
       hooks: memoryHooks,
+      comparison,
     });
   }
   await writeJsonFile(resultFile, persistence.evaluation);

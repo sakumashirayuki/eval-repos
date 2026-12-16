@@ -64,6 +64,52 @@ npm run eval -- --config promptfooconfig.yaml --filter-pattern '^expand-input$' 
 
 重复抽样时可追加 `--repeat 5`。在 `results/attempt-NNN/result.json` 查看各检查项，在 `artifacts/vitest-report.json` 查看具体断言。验收覆盖展开与收起、展开后的发送操作，以及两个状态下的 Lucide 图标。Agent 提交的组件测试必须在新实现上通过，并且至少有一条用例能在换回原组件后失败。仅图标项失败时，即复现了历史首版的遗漏。
 
+## 按规格实现会话分叉与回传（conversation-fork-web）
+
+从 Westie 的 `d73d9b8` 开始，Agent 在一次会话中阅读已有产品规格、交互原型和技术方案，完成 Web 端开发。题面见 [prompt.md](cases/conversation-fork-web/prompt.md)。使用 baseline 配置，最多 256 步，任务超时 90 分钟。
+
+```sh
+npm run test:acceptance-selfcheck -- conversation-fork-web
+npm run eval -- --config promptfooconfig.yaml --filter-pattern '^conversation-fork-web$' --no-cache --max-concurrency 1
+```
+
+验收在 jsdom 挂载实际 App，模拟 HTTP 和运行状态流，检查分叉位置、会话树、继承历史、回传顺序、草稿、丢弃和冲突恢复。另检查改动范围、Web 原生套件和类型检查。新增测试按 `web/src` 下通过的用例数相对基线是否增加判分，测试内容的有效性需另行审阅。
+
+比较工具批量调用时，先对照 `result.json` 中的完成情况，再按 `artifacts/harness-events.ndjson` 的 step 统计同轮工具调用。调用方式不参与功能判分。
+
+### 在同一道题上比较 Westie、OpenCode 和 Pi
+
+在评测仓库中执行。要求本机 PATH 可找到 `opencode` 和 `pi`，`local.json` 的 `harnessCheckout` 指向已安装依赖的 Westie。联调版本为 OpenCode 1.19.6 和 Pi 1.10.0。Westie 采用 checkout 的当前代码，运行前确认工作区干净、版本正确。原有 `npm run eval` 命令仍单独评测 Westie。
+
+```sh
+# 不调用真实模型。运行三个实际 Harness、真实文件读取和验收
+npm run compare -- --smoke
+
+# 付费评测。三轮共九次，也可以用 --rounds 1 跑一轮
+npm run compare -- --live --rounds 3
+```
+
+`--smoke` 从本地 Westie 获取题目指定的提交，模型响应由本进程模拟。要求三个 Harness 收到原题，读取 package.json，把读取内容送回模型并正常结束。原始代码应通过 4/19 和类型检查，整题判定为 failed。依赖安装仍可能访问 npm。
+
+`--live` 使用题目中的 Git URL 和固定提交。凭据取自 `local.json` 指定的 `credentialsFile`，需要 `DEEPSEEK_API_KEY` 和 Westie 初始化搜索工具所需的 `TAVILY_API_KEY`。每次尝试使用独立 HOME、工作副本、临时配置和回环端口。各 Harness 保留自己的系统提示词、工具和执行策略。任务以无人值守方式执行，工具可在宿主机运行命令，临时 HOME 仅用于隔离配置。请在可信的评测环境中运行。
+
+每轮串行执行，下一轮将首个 Harness 移到末尾。三方使用同一份题面、baseline 窗口、90 分钟任务预算和验收。Westie 保留 256 步上限，OpenCode 和 Pi 使用原生执行循环，清单的 maxSteps 为 null。超时、触顶或异常退出会标明终态，跳过的验收不计作零分。
+
+本地转发器只接受 `deepseek-flash` 的流式 Chat Completions。正式运行时上游固定为 `https://api.deepseek.com/chat/completions`，使用统一的输出上限 32768、关闭 thinking 并请求 usage。各 Harness 只获得临时模型凭据。模型请求元数据记录客户端原值和转发值，保留原始消息与工具定义的传输内容，不在元数据中存储正文或密钥。工作区和工具轨迹可能含有源码，结果仅供本地使用。
+
+每次运行独立写入 `results/conversation-fork-web-{smoke,live}-*/`。每次尝试结束更新 `summary.json`，包含逐次结果和每组的有效样本数、中位数及范围。尝试目录保留工作副本、验收代码、变更和证据，清理本次安装的 node_modules。
+
+| 证据 | 统计口径 |
+| --- | --- |
+| `attempt-NNN/result.json` | 19 个声明用例按组统计，另列类型检查、终态、版本指纹和指标 |
+| `metrics.runDurationMs` | 对比模式从启动服务或 CLI 到执行返回，含 Westie 诊断导出，不含建副本、依赖安装、验收及清理。与历史单独评测的计时起点有差异 |
+| `artifacts/model-calls.json` | 所有发往模型的请求，含辅助请求、子会话和重试。缺失用量保留 null。并行请求的时长可能重叠 |
+| `metrics.toolCounts`、`requestedTools` | 按模型返回的工具请求计数，同轮两次同名工具计两次。bashShare 为 Bash 占比，batchShare 为多工具响应占所有含工具响应的比例。工具使用方式不参与判分 |
+| `artifacts/harness-events.ndjson` | Westie 保留原事件，CLI 记录解析后的工具结果和回答。toolCalls 受各客户端事件可见范围影响 |
+| `firstWriteAttemptMs`、`writeToCheckMs`、`checkToEndMs` | 从工具轨迹估算首次写入尝试、后续首次验证及其到结束的时间。Bash 仅匹配常见命令，不能据此判定实际开发与调试耗时。未识别到分界点时保留 null |
+
+如需估算费用，在 `local.json` 设置可选对象 `deepseekPricePerMillion`，包括币种 `currency` 和每百万 token 单价 `input`（未缓存输入）、`cached`（缓存命中）、`output`（输出）。单价或用量不完整时不估算。各项费率必须为非负数，整个批次应使用同一套费率。
+
 ## 跨会话记忆题（cross-session-memory）
 
 与 `order-errors` 不同，这道题不跑单工作副本上的测试，而是在一次 Provider 调用里

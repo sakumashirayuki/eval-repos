@@ -7,6 +7,8 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
+import { runCli } from "../cli-run.mjs";
+import { startComparison, finishComparison } from "../comparison.mjs";
 import { anySignal, workspaceEnv } from "../attempt-env.mjs";
 import {
   isRelativePath,
@@ -112,7 +114,7 @@ export const standardScenario = {
   buildManifest({ attemptId, caseDefinition, profile, fingerprint, promptfooTimeoutMs }) {
     return {
       ...baseManifest({ attemptId, caseDefinition, profile, fingerprint, promptfooTimeoutMs }),
-      maxSteps: caseDefinition.maxSteps,
+      maxSteps: fingerprint.harness && fingerprint.harness !== "westie" ? null : caseDefinition.maxSteps,
     };
   },
 
@@ -136,6 +138,7 @@ async function runStandardAttempt({
   harnessStarter = startHarness,
   harnessRun = runConversation,
   grader = gradeAttempt,
+  comparison,
 }) {
   const startedAt = Date.now();
   const result = createAttemptResult({
@@ -145,13 +148,9 @@ async function runStandardAttempt({
     metrics: { runDurationMs: null, modelRetries: null, compactions: null },
   });
 
-  let server;
-  let runContext;
-  // 本次尝试的 Harness 环境：profile 决定模型与窗口，local.json 提供凭据位置。
-  const harnessEnvironment = attemptEnvironment(localConfig, profile);
   try {
     // 1. 预检：配置、样本、Harness 构建。失败在任何模型调用之前停止。
-    await preflight({ caseDefinition, localConfig, profile });
+    await preflight({ caseDefinition, localConfig, profile, harness: comparison?.harness });
 
     // 2. 准备代码：从 baseCommit 创建独立 clone，安装锁定依赖，核对准备检查。
     const workspacePath = join(directory, "workspace");
@@ -178,77 +177,20 @@ async function runStandardAttempt({
     assertPreparationMatches(caseDefinition, preparation);
     result.status.preparation = "ok";
 
-    // 3. 执行任务：独立服务与数据库，创建会话、发任务、记录事件。
-    server = await harnessStarter({
-      harnessCheckout: localConfig.harnessCheckout,
-      workspacePath,
-      attemptDirectory: directory,
-      credentialsFile: localConfig.credentialsFile ?? undefined,
-      environment: harnessEnvironment,
-      ...(options.disconnectAfterEvents === undefined
-        ? {}
-        : { disconnectAfterEvents: options.disconnectAfterEvents }),
+    // 3. 各 Harness 只负责执行，留证和验收共享同一条路径。
+    const terminal = await runTask({
+      result, caseDefinition, workspacePath, directory, artifactsDirectory, comparison,
+      localConfig, profile, abortSignal, harnessStarter, harnessRun, options,
     });
-    const runTimeoutMs = caseDefinition.timeoutSeconds * 1000;
-    const timeoutController = new AbortController();
-    const timer = setTimeout(() => timeoutController.abort(new Error("run budget exhausted")), runTimeoutMs);
-
-    const signal = anySignal([timeoutController.signal, abortSignal]);
-    const runStartedAt = Date.now();
-    try {
-      runContext = await harnessRun(server, {
-        input: await readFile(join(caseDefinition.directory, "prompt.md"), "utf8"),
-        maxSteps: caseDefinition.maxSteps,
-        workspacePath,
-        signal,
-        artifactsDirectory,
-        eventLogPath: join(artifactsDirectory, "harness-events.ndjson"),
-        ...(options.disconnectAfterEvents === undefined
-          ? {}
-          : { disconnectAfterEvents: options.disconnectAfterEvents }),
-      });
-    } catch (error) {
-      if (timeoutController.signal.aborted) {
-        throw new RunTimeoutError(`Run 超出 ${caseDefinition.timeoutSeconds}s 预算`, {});
-      }
-      throw error;
-    } finally {
-      clearTimeout(timer);
-      result.metrics.runDurationMs = Date.now() - runStartedAt;
-      result.artifacts.events = "artifacts/harness-events.ndjson";
+    if (comparison && terminal.status === "completed" && result.metrics.modelRequests === result.metrics.failedRequests) {
+      throw new Error("Missing model requests");
     }
-
-    result.conversationId = runContext.conversationId;
-    result.runId = runContext.runId;
-    result.artifacts.conversation = "artifacts/conversation.json";
-
-    if (runContext.persistedRun.status === "running") {
-      // 预算耗尽：取消并正常清理，记任务失败。
-      await cancelRun(server, runContext.conversationId, runContext.runId);
-      await waitForTerminal(server, runContext.conversationId, runContext.runId, 30_000);
-    }
-    const terminal = classifyTerminal(runContext);
     result.status.run = terminal.status;
     result.status.stopReason = terminal.stopReason;
     if (terminal.errorCode !== undefined) result.errors.push(terminal.errorCode);
     result.reason = terminal.reason;
-    result.metrics = {
-      ...result.metrics,
-      ...usageFromDiagnostic(runContext.diagnostic, runContext.runId),
-      ...(await processMetrics(join(artifactsDirectory, "harness-events.ndjson"))),
-      compactions: compactionCount(runContext.diagnostic),
-      steps: runContext.persistedRun.status === "completed"
-        ? (runContext.stream.terminal?.data?.steps ?? null)
-        : null,
-    };
 
-    // 4. 停止与留证：关闭服务，保存诊断、完整工作副本、变更清单与 diff。
-    const stop = await stopServer(server, directory, caseDefinition.limits.cleanupTimeoutSeconds);
-    server = undefined;
-    result.status.cleanup = stop.stopped ? "ok" : "error";
-    if (!stop.stopped) throw new HarnessRunError(`Harness 未能停止：${JSON.stringify(stop)}`);
-    await writeJsonFile(join(artifactsDirectory, "diagnostic.json"), runContext.diagnostic);
-
+    // 4. 保存完整工作副本、变更清单与 diff。
     const artifacts = await collectArtifacts(workspacePath);
     await writeJsonFile(join(artifactsDirectory, "changes.json"), {
       head: artifacts.head,
@@ -257,7 +199,6 @@ async function runStandardAttempt({
     await writeFile(join(artifactsDirectory, "changes.diff"), artifacts.diff, "utf8");
     result.artifacts.changes = "artifacts/changes.json";
     result.artifacts.diff = "artifacts/changes.diff";
-    result.artifacts.diagnostic = "artifacts/diagnostic.json";
 
     // 5. 验收：复制产物到验收副本后执行题目声明的测试与约束。
     if (terminal.status !== "completed" || terminal.stopReason !== "final") {
@@ -296,13 +237,96 @@ async function runStandardAttempt({
   } catch (error) {
     failAttempt(result, error);
   } finally {
-    if (server !== undefined) {
-      const stop = await stopServer(server, directory, caseDefinition.limits.cleanupTimeoutSeconds);
-      result.status.cleanup = stop.stopped ? "ok" : "error";
-    }
     finishAttempt(result, startedAt);
   }
 
   const evaluation = toEvaluation(result);
   return { evaluation, result };
+}
+
+async function runTask({
+  result, caseDefinition, workspacePath, directory, artifactsDirectory, comparison,
+  localConfig, profile, abortSignal, harnessStarter, harnessRun, options,
+}) {
+  const input = await readFile(join(caseDefinition.directory, "prompt.md"), "utf8");
+  const eventLogPath = join(artifactsDirectory, "harness-events.ndjson");
+  const runtime = comparison && await startComparison({ comparison, localConfig, profile, workspacePath });
+  let server;
+  const startedAt = Date.now();
+  const budgetMs = caseDefinition.timeoutSeconds * 1000;
+  let timeout = runtime && AbortSignal.timeout(budgetMs);
+  result.artifacts.events = "artifacts/harness-events.ndjson";
+  if (runtime) result.status.run = "error";
+  try {
+    abortSignal?.throwIfAborted();
+    if (runtime?.cli) {
+      return await runCli(runtime.cli, {
+        environment: runtime.environment, workspacePath, signal: anySignal([timeout, abortSignal]), input, eventLogPath,
+      });
+    }
+    const disconnectAfterEvents = options.disconnectAfterEvents;
+    server = await harnessStarter({
+      harnessCheckout: localConfig.harnessCheckout,
+      workspacePath,
+      attemptDirectory: directory,
+      credentialsFile: runtime ? undefined : localConfig.credentialsFile ?? undefined,
+      environment: { ...attemptEnvironment(localConfig, profile), ...runtime?.environment },
+      disconnectAfterEvents,
+    });
+    timeout ??= AbortSignal.timeout(budgetMs);
+    const signal = anySignal([timeout, abortSignal]);
+    const runStartedAt = Date.now();
+    let runContext;
+    try {
+      runContext = await harnessRun(server, {
+        input, maxSteps: caseDefinition.maxSteps, workspacePath, signal, artifactsDirectory, eventLogPath,
+        disconnectAfterEvents,
+      });
+    } finally {
+      result.metrics.runDurationMs = Date.now() - runStartedAt;
+    }
+    result.conversationId = runContext.conversationId;
+    result.runId = runContext.runId;
+    result.artifacts.conversation = "artifacts/primary-conversation.json";
+
+    if (runContext.persistedRun.status === "running") {
+      // 预算耗尽：取消并正常清理，记任务失败。
+      await cancelRun(server, runContext.conversationId, runContext.runId);
+      await waitForTerminal(server, runContext.conversationId, runContext.runId, 30_000);
+    }
+    const terminal = classifyTerminal(runContext);
+    result.metrics = {
+      ...result.metrics,
+      ...usageFromDiagnostic(runContext.diagnostic, runContext.runId),
+      ...(await processMetrics(join(artifactsDirectory, "harness-events.ndjson"))),
+      compactions: compactionCount(runContext.diagnostic),
+      steps: runContext.persistedRun.status === "completed"
+        ? (runContext.stream.terminal?.data?.steps ?? null)
+        : null,
+    };
+
+    await writeJsonFile(join(artifactsDirectory, "diagnostic.json"), runContext.diagnostic);
+    result.artifacts.diagnostic = "artifacts/diagnostic.json";
+    return terminal;
+  } catch (error) {
+    if (!runtime) {
+      if (timeout?.aborted) throw new RunTimeoutError(`Run 超出 ${caseDefinition.timeoutSeconds}s 预算`, {});
+      throw error;
+    }
+    if (timeout.aborted) return { status: "failed", stopReason: "timeout", reason: "任务执行超时" };
+    if (abortSignal?.aborted) return { status: "cancelled", stopReason: "cancelled", reason: "任务已取消" };
+    throw error;
+  } finally {
+    if (runtime) result.metrics.runDurationMs = Date.now() - startedAt;
+    result.status.cleanup = "error";
+    try {
+      if (server) {
+        const stop = await stopServer(server, directory, caseDefinition.limits.cleanupTimeoutSeconds);
+        if (!stop.stopped) throw new HarnessRunError(`Harness 未能停止：${JSON.stringify(stop)}`);
+      }
+    } finally {
+      if (runtime) await finishComparison(runtime, artifactsDirectory, result, startedAt);
+    }
+    result.status.cleanup = "ok";
+  }
 }

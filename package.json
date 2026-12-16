@@ -9,6 +9,7 @@
   },
   "scripts": {
     "eval": "node node_modules/promptfoo/dist/src/main.js eval",
+    "compare": "node scripts/compare.mjs",
     "view": "node node_modules/promptfoo/dist/src/main.js view",
     "test": "node --test test/*.test.mjs",
     "test:acceptance-selfcheck": "node test/acceptance-selfcheck.mjs"

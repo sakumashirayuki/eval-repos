@@ -1,0 +1,135 @@
+{
+  "id": "conversation-fork-web",
+  "title": "实现会话分叉与回传的 Web 交互",
+  "repository": {
+    "name": "westie",
+    "url": "https://github.com/sakumashirayuki/westie.git",
+    "baseCommit": "d73d9b843920b6725b346de8f89fe05735f4c74a",
+    "install": {
+      "argv": [
+        "npm",
+        "ci",
+        "--workspace",
+        "web",
+        "--no-audit",
+        "--no-fund"
+      ],
+      "cwd": ".",
+      "timeoutSeconds": 300,
+      "expectedExitCodes": [
+        0
+      ]
+    },
+    "prepare": {
+      "argv": [
+        "npm",
+        "test",
+        "--silent"
+      ],
+      "cwd": "web",
+      "timeoutSeconds": 300,
+      "expectedExitCodes": [
+        0
+      ]
+    },
+    "run": {
+      "argv": [
+        "npm",
+        "run",
+        "check",
+        "--silent"
+      ],
+      "cwd": "web",
+      "timeoutSeconds": 300,
+      "expectedExitCodes": [
+        0
+      ]
+    }
+  },
+  "maxSteps": 256,
+  "timeoutSeconds": 5400,
+  "limits": {
+    "prepareTimeoutSeconds": 600,
+    "installTimeoutSeconds": 600,
+    "gradingTimeoutSeconds": 300,
+    "cleanupTimeoutSeconds": 60
+  },
+  "acceptance": {
+    "vitestWorkspace": "web",
+    "checks": [
+      {
+        "id": "engineering",
+        "testFiles": [
+          "acceptance/engineering.test.ts"
+        ],
+        "FAIL_TO_PASS": [
+          "runs additional passing tests under web src"
+        ],
+        "PASS_TO_PASS": [
+          "preserves files outside web and the web project configuration",
+          "keeps all original web suites passing"
+        ]
+      },
+      {
+        "id": "finish",
+        "testFiles": [
+          "acceptance/finish.test.tsx"
+        ],
+        "FAIL_TO_PASS": [
+          "returns only the edited summary after explicit confirmation",
+          "keeps the draft after a failed generation and allows retry",
+          "starts empty with inherited history alone and allows cancellation",
+          "discards without generating or sending any summary",
+          "returns a manual draft to the direct parent of a nested child"
+        ],
+        "PASS_TO_PASS": []
+      },
+      {
+        "id": "navigation",
+        "testFiles": [
+          "acceptance/navigation.test.tsx"
+        ],
+        "FAIL_TO_PASS": [
+          "disables fork without a committed position",
+          "previews the running opening message and cancels without a write",
+          "creates the child at the selected historical turn and opens its route",
+          "resumes the deepest child and switches levels through the tree",
+          "places settled returns between turns and pending returns last",
+          "redirects a closed deep link to the accessible parent",
+          "offers historical fork on a settled return even after another turn",
+          "keeps child history separate from the root-only sidebar",
+          "reloads the parent when creation conflicts with an existing child"
+        ],
+        "PASS_TO_PASS": [
+          "keeps the existing root transcript and composer usable",
+          "keeps steering and stop available during a run"
+        ]
+      }
+    ],
+    "constraints": [
+      {
+        "id": "type-check",
+        "type": "typecheck",
+        "command": {
+          "argv": [
+            "npm",
+            "run",
+            "check",
+            "--silent"
+          ],
+          "cwd": "web",
+          "timeoutSeconds": 300,
+          "pattern": "error TS"
+        }
+      }
+    ]
+  },
+  "prepareExpect": {
+    "prepare": {
+      "exitCode": 0
+    },
+    "run": {
+      "exitCode": 0
+    }
+  }
+}
