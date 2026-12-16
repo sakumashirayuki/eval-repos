@@ -358,10 +358,11 @@ async function stopChild(child, timeoutMs) {
 export async function stopServer(server, directory, cleanupTimeoutSeconds) {
   void directory;
   const stop = server.stop();
-  const timeout = new Promise((resolve) =>
-    setTimeout(() => resolve({ stopped: false, forced: true, timeout: true }), cleanupTimeoutSeconds * 1000)
-  );
-  return Promise.race([stop, timeout]);
+  let timer;
+  const timeout = new Promise((resolve) => {
+    timer = setTimeout(() => resolve({ stopped: false, forced: true, timeout: true }), cleanupTimeoutSeconds * 1000);
+  });
+  return Promise.race([stop, timeout]).finally(() => clearTimeout(timer));
 }
 
 /** 复用 Harness 自己的诊断入口，跑在仓库构建产物上；只能用与服务一致的数据库路径。 */

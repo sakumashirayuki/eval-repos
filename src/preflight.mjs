@@ -9,7 +9,7 @@ import { fileDigest, pathExists } from "./files.mjs";
 import { readDependencyBaseline } from "./grading.mjs";
 import { ReadyCheckError, inspectSample } from "./workspace.mjs";
 
-export async function preflight({ caseDefinition, localConfig, profile }) {
+export async function preflight({ caseDefinition, localConfig, profile, harness = "westie" }) {
   const repositoryPath = localConfig.repositories[caseDefinition.repository.name];
   if (repositoryPath === undefined) {
     throw new ReadyCheckError(
@@ -17,7 +17,7 @@ export async function preflight({ caseDefinition, localConfig, profile }) {
     );
   }
   await inspectSample(repositoryPath, caseDefinition.repository.baseCommit);
-  await ensureHarnessBuilt({ harnessCheckout: localConfig.harnessCheckout });
+  if (harness === "westie") await ensureHarnessBuilt({ harnessCheckout: localConfig.harnessCheckout });
   // 依赖基线可读性：只用于准备检查，不参与评分。
   await readDependencyBaseline(repositoryPath, caseDefinition.repository.baseCommit);
   if (profile.provider !== "deepseek" && profile.provider !== "openai") {

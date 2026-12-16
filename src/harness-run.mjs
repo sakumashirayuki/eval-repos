@@ -229,6 +229,7 @@ async function consumeStream(response, context, { resumed = false } = {}) {
     if (record.streamSeq <= context.startSeq) continue;
     context.startSeq = record.streamSeq;
     stream.lastSeq = record.streamSeq;
+    if (record.event?.type === "tool.started") record.receivedAtMs = Date.now();
     log.write(`${JSON.stringify(record)}\n`);
     stream.acceptedRecords += 1;
     if (stream.terminal !== undefined) return;
