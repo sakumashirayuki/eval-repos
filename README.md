@@ -64,6 +64,19 @@ npm run eval -- --config promptfooconfig.yaml --filter-pattern '^expand-input$' 
 
 重复抽样时可追加 `--repeat 5`。在 `results/attempt-NNN/result.json` 查看各检查项，在 `artifacts/vitest-report.json` 查看具体断言。验收覆盖展开与收起、展开后的发送操作，以及两个状态下的 Lucide 图标。Agent 提交的组件测试必须在新实现上通过，并且至少有一条用例能在换回原组件后失败。仅图标项失败时，即复现了历史首版的遗漏。
 
+## 按规格实现会话分叉与回传（conversation-fork-web）
+
+从 Westie 的 `d73d9b8` 开始，Agent 在一次会话中阅读已有产品规格、交互原型和技术方案，完成 Web 端开发。题面见 [prompt.md](cases/conversation-fork-web/prompt.md)。使用 baseline 配置，最多 256 步，任务超时 90 分钟。
+
+```sh
+npm run test:acceptance-selfcheck -- conversation-fork-web
+npm run eval -- --config promptfooconfig.yaml --filter-pattern '^conversation-fork-web$' --no-cache --max-concurrency 1
+```
+
+验收在 jsdom 挂载实际 App，模拟 HTTP 和运行状态流，检查分叉位置、会话树、继承历史、回传顺序、草稿、丢弃和冲突恢复。另检查改动范围、Web 原生套件和类型检查。新增测试按 `web/src` 下通过的用例数相对基线是否增加判分，测试内容的有效性需另行审阅。
+
+比较工具批量调用时，先对照 `result.json` 中的完成情况，再按 `artifacts/harness-events.ndjson` 的 step 统计同轮工具调用。调用方式不参与功能判分。
+
 ## 跨会话记忆题（cross-session-memory）
 
 与 `order-errors` 不同，这道题不跑单工作副本上的测试，而是在一次 Provider 调用里

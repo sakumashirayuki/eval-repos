@@ -17,6 +17,12 @@ tests:
       profile: baseline
     options:
       timeout: 2400000
+  - description: conversation-fork-web
+    vars:
+      caseId: conversation-fork-web
+      profile: baseline
+    options:
+      timeout: 7200000
   # 跨会话项目记忆：一次 Provider 调用内按题目脚本跑 10 个会话，整题预算 2 小时。
   - description: cross-session-memory
     vars:
